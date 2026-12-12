@@ -57,9 +57,15 @@ for (const id of ids) {
     writeFileSync(target, source(path), { flag: 'wx', mode: index.get(path).mode === '100755' ? 0o755 : 0o644 });
   }
   if (!files.size || (!entry && ![...files].some(f => f.endsWith('/SKILL.md')))) throw Error(`No entry: ${id}`);
-  const doc = source(`docs/${item.docs}.md`).toString().replace(/^# .*\n+/, '').trim();
+  const full = source(`docs/${item.docs}.md`).toString().replace(/^# .*\n+/, '').trim();
+  const sections = full.split(/(?=^## )/m);
+  const section = id === "unified-exec-bridge" ? "unified-exec" : id;
+  const single = sections.find(s => s.startsWith(`## ${section}\n`) || s.split("\n", 1)[0].includes("(`" + section + "`)"));
+  const doc = single && !["review-git", "automation"].includes(item.docs)
+    ? [sections[0].startsWith("## ") ? "" : sections[0].trim(), single.trim()].filter(Boolean).join("\n\n")
+    : full;
   const config = files.has('extensions/lib/settings.ts') ? '\n\n' + source('docs/configuration.md').toString().trim() : '';
-  const readme = `# ${name}\n\n${item.description}\n\n\`\`\`sh\npi install npm:${name}\n\`\`\`\n\nStart a new Pi session after installation. This package is part of [Pi Toolkit](${repository}). Only this package is installed.\n\n${doc}${config}\n`;
+  const readme = `# ${name}\n\n${item.description}\n\n\`\`\`sh\npi install npm:${name}\n\`\`\`\n\nStart a new Pi session after installation. This package is part of [Pi Toolkit](${repository}). This guide may mention related extensions. Install them separately if needed.\n\n${doc}${config}\n`;
   writeFileSync(join(dest, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
   writeFileSync(join(dest, 'LICENSE'), source('LICENSE'));
   writeFileSync(join(dest, 'README.md'), readme);

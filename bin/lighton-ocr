@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Read images and PDF pages with the verified local LightOnOCR MLX model."""
+import argparse
+from contextlib import closing
+import hashlib
+import importlib.metadata
+import json
+import os
+from pathlib import Path
+import sys
+
+REPO = "mlx-community/LightOnOCR-2-1B-8bit"
+REVISION = "7d5c6f6f01c196c81f0578f76b4ab95c5a6e2725"
+WEIGHTS = "7c968d4b8fb12f770f19317a7f1c56d58eaa5b212923f30d177c7d55ef4971ad"
+FILES = ["*.json", "*.jinja", "model.safetensors"]
+MAX_PIXELS = 40_000_000
+MAX_INPUT = 128 * 1024 * 1024
+MAX_TOKENS = 4096
+
+
+def runtime():
+    python = Path(os.environ.get("LIGHTON_OCR_PYTHON", sys.executable)).expanduser()
+    if Path(sys.executable) != python.absolute():
+        if not python.is_file():
+            raise RuntimeError(f"Missing OCR runtime: {python}; set LIGHTON_OCR_PYTHON to an MLX Python executable")
+        os.execv(python, [str(python), str(Path(__file__).resolve()), *sys.argv[1:]])
+
+
+def snapshot(download=False):
+    if not download:
+        os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+    os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+    from huggingface_hub import snapshot_download
+
+    try:
+        path = Path(snapshot_download(REPO, revision=REVISION, allow_patterns=FILES,
+                                      local_files_only=not download, token=False))
+    except Exception as error:
+        raise RuntimeError(f"Cannot load {REPO}@{REVISION}; run lighton-ocr --install-model: {error}") from error
+    with (path / "model.safetensors").open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != WEIGHTS:
+            raise RuntimeError("LightOnOCR weights failed SHA-256 verification")
+    return path
+
+
+def identity():
+    packages = ["mlx", "mlx-vlm", "transformers", "Pillow", "pypdfium2", "beautifulsoup4", "markdown-it-py"]
+    versions = "; ".join(f"{name}={importlib.metadata.version(name)}" for name in packages)
+    code = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    return f"{REPO}@{REVISION}; weights={WEIGHTS}; code={code}; {versions}"
+
+
+def input_file(value):
+    path = Path(value).expanduser().resolve()
+    if not path.is_file() or path.stat().st_size > MAX_INPUT:
+        raise ValueError("OCR input must be a regular file within the 128MiB limit")
+    return path
+
+
+def render_text(markdown, fmt):
+    if fmt == "markdown":
+        return markdown
+    from bs4 import BeautifulSoup
+    from markdown_it import MarkdownIt
+
+    html = MarkdownIt("commonmark", {"html": True}).enable("table").render(markdown)
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup.find_all(["script", "style", "iframe", "object", "embed", "img", "svg"]):
+        tag.decompose()
+    for tag in soup.find_all(True):
+        attrs = tag.attrs
+        tag.attrs = {k: attrs[k] for k in ("rowspan", "colspan") if str(attrs.get(k, "")).isdigit()}
+        if tag.name not in {"p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "em", "strong", "pre", "code",
+                            "blockquote", "ol", "ul", "li", "hr", "table", "thead", "tbody", "tfoot", "tr", "th", "td"}:
+            tag.unwrap()
+    if fmt == "html":
+        return str(soup).strip()
+    for row in soup.find_all("tr"):
+        cells = row.find_all(["td", "th"], recursive=False)
+        row.replace_with("\t".join(cell.get_text(" ", strip=True) for cell in cells) + "\n")
+    return "\n".join(line for line in (part.strip() for part in soup.get_text().splitlines()) if line)
+
+
+class Ocr:
+    def __init__(self):
+        path = snapshot()
+        from mlx_vlm import load
+        from mlx_vlm.prompt_utils import apply_chat_template
+
+        self.model, self.processor = load(str(path), trust_remote_code=False)
+        self.prompt = apply_chat_template(self.processor, self.model.config, "", num_images=1)
+
+    def read(self, image):
+        from PIL import Image, ImageOps
+        from mlx_vlm import stream_generate
+
+        if image.width * image.height > MAX_PIXELS or max(image.size) > 32768:
+            raise ValueError("Image exceeds the OCR dimension limit")
+        image = ImageOps.exif_transpose(image)
+        if image.mode != "RGB":
+            rgba = image.convert("RGBA")
+            image = Image.new("RGB", rgba.size, "white")
+            image.paste(rgba, mask=rgba.getchannel("A"))
+        parts, tokens = [], []
+        truncated = False
+        with closing(stream_generate(self.model, self.processor, self.prompt, image=[image],
+                                     max_tokens=MAX_TOKENS, temperature=0.0)) as responses:
+            for response in responses:
+                if response.finish_reason is not None:
+                    parts.append(response.text)
+                    truncated = response.finish_reason == "length"
+                    break
+                parts.append(response.text)
+                tokens.append(response.token)
+                if len(tokens) % 16 == 0:
+                    # Some icon-only images drive the decoder into a literal token loop.
+                    repeat = next((n for n in range(1, min(32, len(tokens) // 12) + 1)
+                                   if tokens[-n:] * 12 == tokens[-12*n:]), None)
+                    if repeat:
+                        del parts[-12*repeat:]
+                        truncated = True
+                        break
+        raw = "".join(parts).strip()
+        return {"width": image.width, "height": image.height, "markdown": raw,
+                "text": render_text(raw, "plain"), "truncated": truncated}
+
+    def file(self, path):
+        from PIL import Image
+
+        with Image.open(input_file(path)) as image:
+            return self.read(image)
+
+
+def emit(value):
+    print(json.dumps(value, ensure_ascii=False), flush=True)
+
+
+def pdf(path, numbers, fmt):
+    import pypdfium2 as pdfium
+
+    model = Ocr()
+    with pdfium.PdfDocument(input_file(path)) as doc:
+        for number in numbers:
+            try:
+                if not 1 <= number <= len(doc):
+                    raise ValueError("page is out of range")
+                with closing(doc[number - 1]) as page:
+                    scale = min(200 / 72, 2300 / max(page.get_size()))
+                    with closing(page.render(scale=scale)) as bitmap:
+                        image = bitmap.to_pil()
+                        if all(low == high for low, high in image.getextrema()):
+                            emit({"page": number, "content": "", "truncated": False})
+                            continue
+                        result = model.read(image)
+                emit({"page": number, "content": render_text(result["markdown"], fmt),
+                      "truncated": result["truncated"]})
+            except Exception as error:
+                emit({"page": number, "error": str(error)})
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--install-model", action="store_true")
+    mode.add_argument("--identity", action="store_true")
+    mode.add_argument("--serve", action="store_true", help="Read JSON path strings and emit one JSON result per line")
+    mode.add_argument("--pdf", type=Path)
+    p.add_argument("--pages", type=int, nargs="+")
+    p.add_argument("--format", choices=["markdown", "plain", "html"], default="markdown")
+    p.add_argument("image", nargs="?")
+    a = p.parse_args()
+    runtime()
+    if a.install_model:
+        snapshot(download=True)
+        print(identity())
+    elif a.identity:
+        print(identity())
+    elif a.serve:
+        model = Ocr()
+        for line in sys.stdin:
+            try:
+                emit(model.file(json.loads(line)))
+            except Exception as error:
+                emit({"error": str(error)})
+    elif a.pdf and a.pages:
+        pdf(a.pdf, a.pages, a.format)
+    elif a.image:
+        result = Ocr().file(a.image)
+        if result["truncated"]:
+            print("Warning: LightOnOCR stopped early (output limit or repeated text)", file=sys.stderr)
+        print(render_text(result["markdown"], a.format))
+    else:
+        p.error("provide an image or --pdf with --pages")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        sys.exit(f"LightOnOCR: {error}")

@@ -1,0 +1,12 @@
+{
+  "excludedTools": [
+    "edit", "write", "edit_file", "write_file", "apply_patch", "multi_edit",
+    "web_search", "web_fetch", "fetch", "fetch_url", "parse", "web_summarize", "code_search",
+    "session_search", "session_read", "session_list", "session_query", "session_schema",
+    "history_search", "history_read", "history_query",
+    "context_outline", "edit_context"
+  ],
+  "wrappers": ["codemode", "parallel", "multi_tool_use", "batch", "multi_tool_use_parallel"],
+  "privateKeys": ["thinking", "reasoning", "thoughtsignature", "thinkingsignature", "textsignature", "encrypted_content", "signature"],
+  "credentialKeys": ["password", "passwd", "authorization", "api_key", "apikey", "access_token", "refresh_token", "client_secret"]
+}

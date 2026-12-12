@@ -1,8 +1,379 @@
 {
+  "agent-state": {
+    "version": "1.0.0",
+    "description": "Publish Pi work, completion and subagent activity to tmux panes or Rex.",
+    "entry": "agent-state.ts",
+    "docs": "titles",
+    "files": [
+      "extensions/lib/settings.ts",
+      "extensions/lib/subagent-activity.ts",
+      "bin/sesh-pane-activity"
+    ]
+  },
+  "apple-maps": {
+    "version": "1.0.0",
+    "description": "Search Apple Maps, look up places, reverse geocode and request directions from Pi on macOS.",
+    "entry": "apple-maps/index.ts",
+    "docs": "tools",
+    "files": [
+      "extensions/apple-maps/",
+      "extensions/lib/settings.ts",
+      "extensions/lib/spinner.ts"
+    ]
+  },
+  "auto-name": {
+    "version": "1.0.0",
+    "description": "Name terminal sessions from Pi activity, with optional model-generated titles and tmux or Rex integration.",
+    "entry": "auto-name/index.ts",
+    "docs": "titles",
+    "files": [
+      "extensions/auto-name/",
+      "extensions/lib/settings.ts"
+    ]
+  },
+  "automations": {
+    "version": "1.0.0",
+    "description": "Store and run prompt jobs in Pi, with optional macOS launchd scheduling and Discord notifications.",
+    "entry": "automations/index.ts",
+    "docs": "automation",
+    "files": [
+      "extensions/automations/",
+      "extensions/lib/settings.ts"
+    ]
+  },
+  "context": {
+    "version": "1.0.0",
+    "description": "Inspect Pi context usage and adjust the active context window for supported models.",
+    "entry": "context.ts",
+    "docs": "platform",
+    "files": [
+      "extensions/lib/settings.ts"
+    ]
+  },
+  "finance": {
+    "version": "1.0.0",
+    "description": "Fetch market quotes, historical charts and FRED economic data in Pi.",
+    "entry": "finance/index.ts",
+    "docs": "tools",
+    "files": [
+      "extensions/finance/",
+      "extensions/lib/spinner.ts"
+    ],
+    "dependencies": {
+      "asciichart": "1.5.25"
+    }
+  },
+  "find-chat": {
+    "version": "1.0.0",
+    "description": "Search, preview and query a local SQLite index of Pi sessions with optional local embeddings.",
+    "entry": "find-chat/index.ts",
+    "docs": "history",
+    "files": [
+      "extensions/find-chat/",
+      "extensions/lib/settings.ts",
+      "extensions/lib/intercom-owner.ts"
+    ]
+  },
+  "guardrails": {
+    "version": "1.0.0",
+    "description": "Apply session-scoped file rules, command approvals and optional domain checks in Pi. Independent fork of @aliou/pi-guardrails.",
+    "entry": "guardrails/index.ts",
+    "docs": "guardrails",
+    "files": [
+      "extensions/guardrails/",
+      "extensions/lib/permission-prompt-notifications.ts",
+      "extensions/lib/settings.ts",
+      "notices/guardrails.txt"
+    ],
+    "dependencies": {
+      "@aliou/pi-utils-settings": "0.24.1",
+      "@aliou/sh": "0.4.1"
+    }
+  },
+  "help-header": {
+    "version": "1.0.0",
+    "description": "Display a customizable shortcut card and optional local quotes at Pi startup.",
+    "entry": "help-header.ts",
+    "docs": "ui",
+    "files": [
+      "extensions/lib/settings.ts"
+    ]
+  },
+  "keyrouter-subagents": {
+    "version": "1.0.0",
+    "description": "Register Keyrouter on foreground Pi subagents, with optional quota reporting.",
+    "entry": "keyrouter-subagents.ts",
+    "docs": "platform",
+    "files": [
+      "extensions/lib/settings.ts"
+    ]
+  },
+  "long-session": {
+    "version": "1.0.0",
+    "description": "Add live context estimates and working-context guidance to Pi's context editing tools.",
+    "entry": "long-session.ts",
+    "docs": "platform",
+    "files": [
+      "extensions/long-session.md"
+    ],
+    "dependencies": {
+      "gpt-tokenizer": "4.1.2"
+    }
+  },
+  "namecheck": {
+    "version": "1.0.0",
+    "description": "Check domain name availability from the Pi terminal.",
+    "entry": "namecheck/index.ts",
+    "docs": "tools",
+    "files": [
+      "extensions/namecheck/",
+      "extensions/lib/spinner.ts"
+    ]
+  },
+  "notes-search": {
+    "version": "1.0.0",
+    "description": "Search a local TiddlyWiki notebook by keyword and meaning from Pi.",
+    "entry": "notes-search/index.ts",
+    "docs": "services",
+    "files": [
+      "extensions/notes-search/",
+      "extensions/lib/settings.ts",
+      "extensions/lib/spinner.ts"
+    ]
+  },
+  "notify-sound": {
+    "version": "1.0.0",
+    "description": "Play an optional sound for idle Pi completions and pending approval prompts.",
+    "entry": "notify-sound.ts",
+    "docs": "titles",
+    "files": [
+      "extensions/lib/settings.ts",
+      "extensions/lib/permission-prompt-notifications.ts",
+      "extensions/lib/subagent-activity.ts"
+    ]
+  },
+  "paperless": {
+    "version": "1.0.0",
+    "description": "Search and manage Paperless-ngx documents from Pi using your own server.",
+    "entry": "paperless/index.ts",
+    "docs": "services",
+    "files": [
+      "extensions/paperless/",
+      "extensions/lib/settings.ts",
+      "extensions/lib/spinner.ts"
+    ]
+  },
+  "pi-claw-acpx": {
+    "version": "1.0.0",
+    "description": "Exchange messages between Pi and a trusted OpenClaw agent over SSH and ACP.",
+    "entry": "pi-claw-acpx/index.ts",
+    "docs": "bridge",
+    "files": [
+      "extensions/pi-claw-acpx/",
+      "extensions/lib/spinner.ts"
+    ],
+    "dependencies": {
+      "acpx": "0.22.0"
+    }
+  },
+  "pi-session-restore": {
+    "version": "1.0.0",
+    "description": "Expose a Pi session path to tmux for an external restore tool. Never restores a session automatically.",
+    "entry": "pi-session-restore.ts",
+    "docs": "titles",
+    "files": [
+      "extensions/lib/settings.ts"
+    ]
+  },
+  "prompt-rules": {
+    "version": "1.0.0",
+    "description": "Customize the default Pi system prompt opening and remove its default brevity preference.",
+    "entry": "prompt-rules.ts",
+    "docs": "platform",
+    "files": [
+      "extensions/lib/settings.ts"
+    ]
+  },
+  "read-dir-ls": {
+    "version": "1.0.0",
+    "description": "Extend Pi's read tool with bounded directory listings, raw web content and images.",
+    "entry": "read-dir-ls.ts",
+    "docs": "web",
+    "files": [
+      "extensions/lib/settings.ts",
+      "extensions/lib/content-io.ts",
+      "extensions/lib/content-result.ts",
+      "extensions/lib/source-content.ts",
+      "extensions/lib/source-image.ts",
+      "extensions/lib/source-image-worker.mjs",
+      "extensions/web-search/github.ts",
+      "extensions/web-search/python-env.sh",
+      "extensions/web-search/fetcher.py",
+      "extensions/web-search/run-fetcher.sh",
+      "bin/kreuzberg-extract",
+      "bin/lighton-ocr"
+    ]
+  },
+  "redact": {
+    "version": "1.0.0",
+    "description": "Redact matching terms from Pi model context and highlight them in displayed text.",
+    "entry": "redact.ts",
+    "docs": "security",
+    "files": [
+      "extensions/lib/settings.ts",
+      "extensions/lib/security-path.ts"
+    ]
+  },
   "review-git": {
     "version": "1.0.0",
     "description": "Inspect staged changes, compare commits and read historical files with bounded Git tools for Pi.",
     "entry": "review-git/tools.ts",
     "docs": "review-git"
+  },
+  "safe-rm": {
+    "version": "1.0.0",
+    "description": "Intercept simple rm commands in Pi's Bash tool and move files to a configured recovery directory.",
+    "entry": "safe-rm.ts",
+    "docs": "security",
+    "files": [
+      "extensions/lib/settings.ts",
+      "extensions/lib/security-path.ts"
+    ]
+  },
+  "secrets-inject": {
+    "version": "1.0.0",
+    "description": "Load named exports from a trusted private file into the Pi process, with manual reload.",
+    "entry": "secrets-inject.ts",
+    "docs": "security",
+    "files": [
+      "extensions/lib/settings.ts",
+      "extensions/lib/security-path.ts",
+      "extensions/lib/secrets-loader.ts"
+    ]
+  },
+  "show-user": {
+    "version": "1.0.0",
+    "description": "Open requested files and links in local viewers or show images inline in Pi.",
+    "entry": "show-user.ts",
+    "docs": "tools"
+  },
+  "skill-expand": {
+    "version": "1.0.0",
+    "description": "Expand inline shell expressions in Pi prompts, skills and templates with confirmation by default.",
+    "entry": "skill-expand/index.ts",
+    "docs": "platform",
+    "files": [
+      "extensions/skill-expand/",
+      "extensions/lib/settings.ts"
+    ]
+  },
+  "skills": {
+    "version": "1.0.0",
+    "description": "Reusable Pi skills for research, writing, code review, production workflows and creative tools.",
+    "docs": "skills",
+    "files": [
+      "skills/"
+    ],
+    "license": "(MIT AND Apache-2.0)"
+  },
+  "slopguard": {
+    "version": "1.0.0",
+    "description": "Check package install commands in Pi's Bash tool with a configurable dependency checker.",
+    "entry": "slopguard.ts",
+    "docs": "security",
+    "files": [
+      "extensions/lib/settings.ts",
+      "extensions/lib/security-path.ts",
+      "bin/slopcheck"
+    ]
+  },
+  "spinner-verbs": {
+    "version": "1.0.0",
+    "description": "Vary the working message each turn and show elapsed time in Pi.",
+    "entry": "spinner-verbs.ts",
+    "docs": "ui"
+  },
+  "status-bar": {
+    "version": "1.0.0",
+    "description": "Show context, token totals, branch, tool counts and optional usage meters in a two-line Pi footer.",
+    "entry": "status-bar.ts",
+    "docs": "ui",
+    "files": [
+      "extensions/lib/settings.ts",
+      "extensions/lib/intercom-owner.ts",
+      "extensions/lib/chatgpt-companion-meter.ts",
+      "extensions/lib/chatgpt-keyrouter-meter.ts",
+      "extensions/lib/chatgpt-usage.ts",
+      "extensions/lib/mode-indicators.ts",
+      "extensions/lib/omlx-output-speed.ts",
+      "extensions/lib/usage-windows.ts"
+    ]
+  },
+  "system-reminder-renderer": {
+    "version": "1.0.0",
+    "description": "Render system reminder messages in a compact labeled Pi panel.",
+    "entry": "system-reminder-renderer.ts",
+    "docs": "ui"
+  },
+  "tirith-guard": {
+    "version": "1.0.0",
+    "description": "Check Pi Bash commands with a configured Tirith executable before execution.",
+    "entry": "tirith-guard.ts",
+    "docs": "security",
+    "files": [
+      "extensions/lib/settings.ts",
+      "extensions/lib/security-path.ts"
+    ]
+  },
+  "trakt-mcp": {
+    "version": "1.0.0",
+    "description": "Connect Pi to a shared Trakt MCP worker on demand using Intercom.",
+    "entry": "trakt-mcp/index.ts",
+    "docs": "services",
+    "files": [
+      "extensions/trakt-mcp/",
+      "extensions/lib/settings.ts",
+      "extensions/lib/intercom-owner.ts"
+    ]
+  },
+  "unified-exec-bridge": {
+    "version": "1.0.0",
+    "description": "Use pi-unified-exec with Pi's built-in Bash still available and explicit job-routing instructions.",
+    "entry": "unified-exec/index.ts",
+    "docs": "platform",
+    "files": [
+      "extensions/unified-exec/",
+      "extensions/lib/settings.ts"
+    ]
+  },
+  "web-search": {
+    "version": "1.0.0",
+    "description": "Search the web and code with Exa, summarize pages and extract documents, repositories and captions for Pi.",
+    "entry": "web-search/index.ts",
+    "docs": "web",
+    "files": [
+      "extensions/web-search/",
+      "extensions/lib/settings.ts",
+      "extensions/lib/content-io.ts",
+      "extensions/lib/content-result.ts",
+      "extensions/lib/source-content.ts",
+      "extensions/lib/source-image.ts",
+      "extensions/lib/source-image-worker.mjs",
+      "extensions/lib/spinner.ts",
+      "extensions/lib/video-transcript.ts",
+      "bin/kreuzberg-extract",
+      "bin/lighton-ocr",
+      "bin/web-crawl"
+    ],
+    "dependencies": {
+      "defuddle": "0.19.8",
+      "jsdom": "31.0.1"
+    }
+  },
+  "wolfram-renderer": {
+    "version": "1.0.0",
+    "description": "Show compact, expandable Wolfram Alpha MCP results in Pi.",
+    "entry": "wolfram-renderer.ts",
+    "docs": "ui"
   }
 }

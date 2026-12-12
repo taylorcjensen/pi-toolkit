@@ -1,0 +1,7 @@
+#!/bin/sh
+# OpenSSH reads this private pipe; do not use it for host-key, enable, or key passphrase prompts.
+[ ! -t 1 ] && [ "$SSH_ASKPASS_REQUIRE" = force ] || exit 1
+case "$1" in
+  *"'s password:"*) [ -n "$SWITCH_PASSWORD" ] && printf '%s\n' "$SWITCH_PASSWORD" ;;
+  *) exit 1 ;;
+esac

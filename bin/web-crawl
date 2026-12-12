@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script="$(node -p 'require("node:fs").realpathSync(process.argv[1])' "$0")"
+source "$(dirname "$script")/../extensions/web-search/python-env.sh"
+
+ensure_web_search_python_env
+configure_web_search_ca_bundle
+
+exec tsx "$WEB_SEARCH_TOOL_DIR/web-crawl.ts" "$@"

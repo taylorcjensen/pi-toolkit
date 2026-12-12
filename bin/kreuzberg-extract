@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Bounded native document extraction and local LightOnOCR; diagnostics on stderr."""
+import argparse
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+MAX_INPUT = 128 * 1024 * 1024
+MAX_OUTPUT = 32 * 1024 * 1024
+
+
+def run_bounded(args, directory, deadline):
+    output = directory / "result"
+    errors = directory / "diagnostics.txt"
+    with output.open("wb") as out, errors.open("wb") as err:
+        child = subprocess.Popen(args, stdout=out, stderr=err, cwd=directory)
+        try:
+            while child.poll() is None:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"{Path(args[0]).name} exceeded the document time limit")
+                if output.stat().st_size + errors.stat().st_size > MAX_OUTPUT:
+                    raise RuntimeError("Document extraction exceeded its output byte limit")
+                time.sleep(0.1)
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait()
+    if output.stat().st_size + errors.stat().st_size > MAX_OUTPUT:
+        raise RuntimeError("Document extraction exceeded its output byte limit")
+    diagnostic = re.sub(r"\x1b\[[0-9;]*m", "", errors.read_text(errors="replace")).strip()[-4000:]
+    if child.returncode:
+        raise RuntimeError(f"{Path(args[0]).name} failed ({child.returncode}): {diagnostic}")
+    if diagnostic:
+        print(diagnostic, file=sys.stderr)
+    return output.read_text()
+
+
+def run_native(executable, file, fmt, directory, deadline):
+    config = directory / "config.json"
+    config.write_text("{}")
+    args = [executable, "extract", str(file), "--config", str(config), "--format", "json",
+            "--content-format", fmt, "--extract-pages", "true", "--extract-images", "false",
+            "--no-cache", "true", "--log-level", "warn", "--max-threads", "2",
+            "--ocr", "false", "--disable-ocr", "true"]
+    payload = json.loads(run_bounded(args, directory, deadline))
+    result = payload.get("result", payload)
+    if not isinstance(result, dict) or not isinstance(result.get("content"), str):
+        raise RuntimeError("Extractor returned invalid JSON content")
+    return result
+
+
+def normalized(value):
+    return "".join(char.lower() for char in re.sub(r"<[^>]*>", "", value) if char.isalnum())
+
+
+def missing_pages(result):
+    content = normalized(result["content"])
+    return [page.get("page_number") for page in result.get("pages") or []
+            if isinstance(page.get("content"), str) and normalized(page["content"])
+            and normalized(page["content"]) not in content]
+
+
+def native(executable, file, fmt, directory, deadline):
+    try:
+        result = run_native(executable, file, fmt, directory, deadline)
+        if missing := missing_pages(result):
+            raise RuntimeError(f"Rendering omitted native text from pages {missing}")
+    except (RuntimeError, ValueError) as error:
+        if fmt == "plain" or time.monotonic() >= deadline:
+            raise
+        print(f"Warning: {fmt} extraction failed/incomplete: {error}. Falling back to plain text.", file=sys.stderr)
+        fmt = "plain"
+        result = run_native(executable, file, fmt, directory, deadline)
+        if missing := missing_pages(result):
+            raise RuntimeError(f"Plain extraction omitted native text from pages {missing}")
+    return result, fmt
+
+
+def pdf_pages(result):
+    pages = result.get("pages") or []
+    count = (result.get("metadata", {}).get("format") or {}).get("page_count") or len(pages)
+    by_number = {p["page_number"]: p["content"] for p in pages}
+    if not count or sorted(by_number) != list(range(1, count + 1)):
+        raise RuntimeError("Kreuzberg did not return a complete PDF page map")
+    return by_number
+
+
+def page_ocr(file, selected, fmt, directory, deadline):
+    args = [sys.executable, str(Path(__file__).resolve().with_name("lighton-ocr")), "--pdf", str(file), "--format", fmt,
+            "--pages", *map(str, selected)]
+    try:
+        raw = run_bounded(args, directory, deadline)
+    except RuntimeError as error:
+        raise RuntimeError(f"LightOnOCR failed for PDF pages {selected}: {error}") from error
+    outputs = [json.loads(line) for line in raw.splitlines() if line.strip()]
+    if [row.get("page") for row in outputs] != selected:
+        raise RuntimeError("LightOnOCR returned an incomplete or out-of-order page map")
+    for row in outputs:
+        if row.get("error"):
+            print(f"Warning: LightOnOCR could not read page {row['page']}: {row['error']}", file=sys.stderr)
+        if row.get("truncated"):
+            print(f"Warning: LightOnOCR reached the token limit on page {row['page']}", file=sys.stderr)
+    return {row["page"]: row.get("content", "") for row in outputs}
+
+
+def kind(file):
+    with file.open("rb") as source:
+        header = source.read(1024)
+    if b"%PDF-" in header:
+        return "pdf"
+    if (header.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"BM",
+                           b"II*\x00", b"MM\x00*")) or header.startswith(b"RIFF") and header[8:12] == b"WEBP"):
+        return "image"
+    return "document"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("file", type=Path)
+    parser.add_argument("--format", choices=["plain", "markdown", "html"], default="markdown")
+    parser.add_argument("--ocr", choices=["auto", "force", "off"], default="auto",
+                        help="auto OCRs PDF pages without native text and standalone images; force OCRs all PDF pages; off skips OCR")
+    args = parser.parse_args()
+    file = args.file.expanduser().resolve()
+    if not file.is_file() or file.stat().st_size > MAX_INPUT:
+        raise RuntimeError("Input must be a regular file within the 128MiB limit")
+    category = kind(file)
+    deadline = time.monotonic() + 110
+    fmt = args.format
+    with tempfile.TemporaryDirectory(prefix="pi-document-") as temporary:
+        directory = Path(temporary)
+        if category == "image":
+            if args.ocr == "off":
+                raise RuntimeError("Image has no native text and OCR is disabled")
+            binary = str(Path(__file__).resolve().with_name("lighton-ocr"))
+            content = run_bounded([sys.executable, binary, "--format", fmt, str(file)], directory, deadline)
+            if not content.strip():
+                raise RuntimeError("LightOnOCR detected no image text")
+            print(f"Extractor: LightOnOCR; format={fmt}; OCR={args.ocr}", file=sys.stderr)
+            print(content.rstrip())
+            return
+        if category != "pdf" and args.ocr == "force":
+            raise RuntimeError("Forced OCR requires a PDF or raster image")
+        executable = shutil.which("kreuzberg") or shutil.which("xberg")
+        if not executable:
+            raise RuntimeError("Missing Kreuzberg CLI; put kreuzberg or xberg on PATH")
+        result, fmt = native(executable, file, fmt, directory, deadline)
+        content, selected = result["content"], []
+        if category == "pdf" and args.ocr != "off":
+            pages = pdf_pages(result)
+            selected = [n for n in sorted(pages) if args.ocr == "force" or not normalized(pages[n])]
+            if selected:
+                recognized = page_ocr(file, selected, fmt, directory, deadline)
+                pages.update(recognized)
+                content = "\n\n".join(text.strip() for _, text in sorted(pages.items()) if text.strip())
+                empty = [n for n in selected if not normalized(recognized[n])]
+                if empty:
+                    print(f"Warning: LightOnOCR returned no text for PDF pages {empty}", file=sys.stderr)
+        if not content.strip():
+            raise RuntimeError("No text extracted" + (f"; LightOnOCR returned no text for pages {selected}" if selected else ""))
+        print(f"Extractor: {Path(executable).name}; format={fmt}; plain_fallback={fmt != args.format}; "
+              f"OCR={args.ocr}; LightOnOCR pages={selected}; pages={len(result.get('pages') or []) or 'unreported'}",
+              file=sys.stderr)
+        print(content.rstrip())
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (RuntimeError, OSError, ValueError) as error:
+        sys.exit(f"Document extraction error: {error}")

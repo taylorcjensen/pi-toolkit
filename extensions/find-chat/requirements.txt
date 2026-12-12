@@ -1,0 +1,2 @@
+# Optional SQLite vector functions for local embeddings only.
+sqlite-vec

@@ -1,0 +1,672 @@
+#!/usr/bin/env python3
+"""
+slopcheck — screen package-install commands for AI-hallucinated / slopsquat
+package names before they execute.
+
+Usage:
+    slopcheck <full shell command line>
+
+Reads a shell command line, finds package-installer invocations inside it
+(pip, uv, pipx, poetry, npm, pnpm, yarn, bun, cargo), extracts the package
+names being installed, and runs each one through phantom-guard.
+
+Exit codes:
+    0  no installer detected, all detected packages are SAFE, or only
+       SUSPICIOUS packages were found
+    2  at least one package is HIGH_RISK, NOT_FOUND, or phantom-guard
+       reported an input/runtime error (fail closed)
+
+The wrapped tool (zsh function or pi bash hook) should abort on non-zero.
+
+Bypass:
+    SLOPGUARD=0   skip all checks (slopcheck exits 0 immediately)
+
+Configuration:
+    PHANTOM_GUARD_BIN  path to phantom-guard binary (default: phantom-guard on PATH)
+    SLOPCHECK_CURL     HTTPS fallback on macOS without Python SSL (default: curl on PATH)
+    SLOPCHECK_DEBUG    if set, print parser internals to stderr
+
+phantom-guard 0.2.0 has a name-validator regex that rejects `@` and `/`,
+so all scoped npm packages (`@types/node`, `@aws-sdk/client-s3`, etc.) are
+unreachable through it. For names phantom-guard can't accept, slopcheck
+falls back to a direct GET against the public registry — that loses the
+multi-signal scoring but at least catches NOT_FOUND, which is the dominant
+slopsquat signal.
+
+This script intentionally has zero non-stdlib dependencies so it can run
+under the system python3 without a venv of its own.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import shlex
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import quote
+
+# ─── configuration ───────────────────────────────────────────────────────────
+
+def executable_path(name: str, default: str) -> str:
+    path = os.environ.get(name) or default
+    if path.startswith("~/"):
+        path = os.path.expanduser(path)
+    if ("/" in path or "\\" in path) and not os.path.isabs(path):
+        raise ValueError(f"{name} requires an absolute path, ~/ or a command on PATH")
+    return path
+
+
+PHANTOM_GUARD_BIN = executable_path("PHANTOM_GUARD_BIN", "phantom-guard")
+DEBUG = bool(os.environ.get("SLOPCHECK_DEBUG"))
+
+# Exit codes from phantom-guard validate
+PG_SAFE = 0
+PG_SUSPICIOUS = 1
+PG_HIGH_RISK = 2
+PG_NOT_FOUND = 3
+PG_INPUT_ERROR = 4
+PG_RUNTIME_ERROR = 5
+
+# slopcheck's own exit codes
+EXIT_OK = 0
+EXIT_BLOCK = 2
+
+# ─── installer registry ──────────────────────────────────────────────────────
+
+# Each entry: tool -> (registry, install-subcommands, optional pre-subcommand
+# chain). For multi-word commands like `uv pip install`, list the chain.
+#
+# `subcommands` is the set of words that mean "this call adds packages."
+# Subcommands like `npm install` with no positional args are noise (rehydrate)
+# and we skip them — handled in extract_packages.
+
+INSTALLERS: dict[str, dict] = {
+    "pip":    {"registry": "pypi",   "subs": {"install"}},
+    "pip3":   {"registry": "pypi",   "subs": {"install"}},
+    "pipx":   {"registry": "pypi",   "subs": {"install", "inject", "upgrade"}},
+    "poetry": {"registry": "pypi",   "subs": {"add"}},
+    "npm":    {"registry": "npm",    "subs": {"install", "i", "add"}},
+    "pnpm":   {"registry": "npm",    "subs": {"install", "i", "add"}},
+    "yarn":   {"registry": "npm",    "subs": {"add"}},
+    "bun":    {"registry": "npm",    "subs": {"add", "install"}},
+    "cargo":  {"registry": "crates", "subs": {"add", "install"}},
+}
+
+# uv has a nested subcommand structure. Recognised forms:
+#   uv add <pkg>...           (project deps)
+#   uv pip install <pkg>...   (pip-compat)
+#   uv tool install <pkg>...  (global tool)
+# `uv sync`, `uv run`, `uv lock`, etc. are not interesting.
+UV_INSTALL_PATHS: list[tuple[str, ...]] = [
+    ("add",),
+    ("pip", "install"),
+    ("tool", "install"),
+]
+
+# Keep the uv context when global switches precede `pip install`.
+UV_GLOBAL_SWITCHES = {
+    "--no-config", "--offline", "--no-cache", "-n", "--no-progress",
+    "--system-certs", "--quiet", "-q", "--verbose", "-v",
+}
+# These operands select an interpreter or a wheel source, not packages.
+UV_OPTIONS_WITH_VALUE = {"--python", "-p", "--find-links", "-f"}
+UV_LINK_MODES = {"clone", "copy", "hardlink", "symlink"}
+
+# Tokens that terminate an installer's argument list when scanning forward.
+# Includes bash redirection operators so that `npm install foo 2>&1 | tee log`
+# stops collecting at the redirect and doesn't pick up the file descriptor
+# numbers as package names.
+SHELL_SEPARATORS = {
+    "&&", "||", ";", "|", "&", "(", ")", "{", "}", "\n",
+    ">", "<", ">>", "<<", "<<<", ">&", "&>", "&>>", "<&",
+}
+
+# Shells that take inline code via -c. We recurse into these.
+INLINE_SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+
+# Filename patterns that indicate a dependency file (we run `phantom-guard
+# check` on these instead of validate).
+DEP_FILES = {
+    "requirements.txt", "requirements.in", "pyproject.toml", "Pipfile",
+    "package.json", "Cargo.toml",
+}
+
+
+def debug(msg: str) -> None:
+    if DEBUG:
+        print(f"slopcheck: {msg}", file=sys.stderr)
+
+
+# ─── phantom-guard compatibility & registry fallback ────────────────────────
+
+# Compatibility limits for the phantom-guard 0.2.0 command-line interface.
+PG_MAX_NAME_LEN = 214
+
+
+def pg_can_validate(name: str) -> bool:
+    """True iff phantom-guard's name validator will accept this name."""
+    if not name or len(name) > PG_MAX_NAME_LEN:
+        return False
+    if not name.isascii():
+        return False
+    if name.startswith(("-", "_")) or name.endswith(("-", "_")):
+        return False
+    if "--" in name or "__" in name:
+        return False
+    return name[0].isalnum() and all(c.isalnum() or c in "._-" for c in name)
+
+
+# Polite UA — crates.io requires identification or it will 403.
+HTTP_UA = "pi-toolkit-slopcheck/1.0"
+
+
+def registry_exists(name: str, registry: str) -> bool | None:
+    """
+    Check if a package exists in the public registry. Returns True/False, or
+    None on network/HTTP error so the caller can decide whether to fail open
+    or closed.
+    """
+    if registry == "pypi":
+        url = f"https://pypi.org/pypi/{quote(name, safe='')}/json"
+    elif registry == "npm":
+        # Scoped names use a literal slash in the npm registry path.
+        url = f"https://registry.npmjs.org/{quote(name, safe='@/')}"
+    elif registry == "crates":
+        url = f"https://crates.io/api/v1/crates/{quote(name, safe='')}"
+    else:
+        return None
+    # Some macOS host processes select a Python without _ssl. Keep using
+    # the same HTTPS registry and fail closed; never retry certificate errors.
+    if sys.platform == "darwin" and not hasattr(urllib.request, "HTTPSHandler"):
+        try:
+            result = subprocess.run(
+                [executable_path("SLOPCHECK_CURL", "curl"), "--disable", "--silent", "--show-error",
+                 "--proto", "=https", "--max-time", "10", "--user-agent", HTTP_UA,
+                 "--output", os.devnull, "--write-out", "%{http_code}", "--", url],
+                capture_output=True, text=True, timeout=12,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if result.returncode != 0:
+            return None
+        return {"200": True, "404": False}.get(result.stdout)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": HTTP_UA})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return 200 <= resp.status < 400
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return False
+        debug(f"registry HTTP error for {name} ({registry}): {e.code}")
+        return None
+    except (urllib.error.URLError, OSError, TimeoutError) as e:
+        print(f"slopcheck: registry lookup for {name} ({registry}) failed: {e}", file=sys.stderr)
+        return None
+
+
+# ─── tokenisation ────────────────────────────────────────────────────────────
+
+# shlex discards newlines, even at the end of comments. Protect quoted
+# text and escapes, remove comments and continuations, and mark real breaks.
+_LINE_PART = re.compile(r'''\\\n|\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<![^\s;&|()<>])#[^\n]*|\n''')
+
+
+def preserve_break(match: re.Match) -> str:
+    part = match.group()
+    if part == "\n":
+        return " ; "
+    if part.startswith("#") or part == "\\\n":
+        return ""
+    return part
+
+
+def tokenize(cmdline: str) -> list[str]:
+    """
+    Tokenise a shell command line into a flat list of words plus separator
+    tokens (&&, ||, ;, |). Recurses one level into `bash -c '...'` and
+    `eval '...'` style invocations.
+
+    Uses shlex in posix mode. Falls back to a single-token list on parse
+    failure rather than crashing.
+    """
+    try:
+        # punctuation_chars makes shlex emit operators like && || ; as their
+        # own tokens. Without this they'd merge with adjacent words.
+        lexer = shlex.shlex(_LINE_PART.sub(preserve_break, cmdline), posix=True, punctuation_chars=True)
+        lexer.commenters = ""
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError as e:
+        debug(f"shlex parse failed ({e}); treating as opaque")
+        return [cmdline]
+
+    # Recursively expand `<shell> -c <code>` and `eval <code>`.
+    expanded: list[str] = []
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        base = os.path.basename(tok)
+        if base in INLINE_SHELLS and i + 2 < len(tokens) and tokens[i + 1] == "-c":
+            inner = tokens[i + 2]
+            debug(f"recursing into {base} -c: {inner!r}")
+            expanded.extend(tokenize(inner))
+            # Treat anything after as a separate command
+            expanded.append(";")
+            i += 3
+            continue
+        if base == "eval" and i + 1 < len(tokens):
+            inner = tokens[i + 1]
+            debug(f"recursing into eval: {inner!r}")
+            expanded.extend(tokenize(inner))
+            expanded.append(";")
+            i += 2
+            continue
+        expanded.append(tok)
+        i += 1
+    return expanded
+
+
+# ─── package name extraction ─────────────────────────────────────────────────
+
+def is_local_or_remote_spec(arg: str) -> bool:
+    """
+    Heuristic: arg looks like a path, URL, VCS spec, or wheel/tarball — not
+    a registry package name. Skip these.
+    """
+    if not arg:
+        return True
+    if arg.startswith(("./", "../", "/", "~", ".\\", "..\\")):
+        return True
+    if "://" in arg:
+        return True
+    if arg.startswith(("git+", "hg+", "svn+", "bzr+", "file:")):
+        return True
+    if arg.endswith((".whl", ".tar.gz", ".tar.bz2", ".tgz", ".zip")):
+        return True
+    if arg.startswith("@") and "/" in arg:
+        # npm scoped package, e.g. @types/node — these ARE registry names
+        return False
+    return False
+
+
+def normalise_package_name(arg: str, registry: str) -> str | None:
+    """
+    Strip version specifiers, extras, and git refs from a package arg.
+    Returns the bare package name, or None if the arg isn't a registry name.
+    """
+    if is_local_or_remote_spec(arg):
+        return None
+
+    # Strip pip extras: foo[bar,baz] → foo
+    if "[" in arg:
+        arg = arg.split("[", 1)[0]
+
+    if registry == "pypi":
+        # pip / poetry / pipx version specifiers: foo==1, foo>=1, foo~=1, etc.
+        for sep in ("==", ">=", "<=", "!=", "~=", ">", "<", "==="):
+            if sep in arg:
+                arg = arg.split(sep, 1)[0]
+                break
+    elif registry == "npm":
+        # npm: foo@1.2.3, @scope/foo@1.2.3
+        if arg.startswith("@"):
+            # @scope/name@version → keep through the second @
+            parts = arg.split("@")
+            if len(parts) >= 3:
+                arg = "@" + parts[1]
+        elif "@" in arg:
+            arg = arg.split("@", 1)[0]
+    elif registry == "crates":
+        # cargo: foo@1.2.3
+        if "@" in arg:
+            arg = arg.split("@", 1)[0]
+
+    arg = arg.strip()
+    if not arg:
+        return None
+    # Reject anything that doesn't look like a sane package name. Real
+    # PyPI/npm/crates names are alnum + `-_.` (and `/` for scoped npm).
+    allowed = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./")
+    allowed.add("@")  # for npm scoped names like @types/node
+    if any(c not in allowed for c in arg):
+        return None
+    # Defense-in-depth: every real package on PyPI / npm / crates contains
+    # at least one ASCII letter. Bare digits like "1", "2" only show up here
+    # because something else (a bash redirect, a file-descriptor number)
+    # leaked through the parser. Drop them rather than wasting a phantom-
+    # guard call on noise.
+    if not any(c.isalpha() for c in arg):
+        return None
+    return arg
+
+
+def collect_install_args(
+    tokens: list[str],
+    start: int,
+    registry: str,
+    installer: str,
+) -> tuple[list[str], list[Path]]:
+    """
+    Walk forward from `start` collecting positional args until we hit a
+    shell separator or end of tokens. Returns (package_names, dep_files).
+
+    Recognises `-r <file>` / `--requirement <file>` for pip and routes the
+    file through phantom-guard's check mode instead of validate.
+    """
+    packages: list[str] = []
+    files: list[Path] = []
+    i = start
+    skip_next = False
+    positional_only = False
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in SHELL_SEPARATORS:
+            break
+        if skip_next:
+            skip_next = False
+            i += 1
+            continue
+        if not positional_only and tok == "--":
+            positional_only = True
+            i += 1
+            continue
+        if not positional_only and installer == "uv" and tok == "--link-mode":
+            # Skip only documented modes. An unknown word is still screened.
+            skip_next = i + 1 < len(tokens) and tokens[i + 1] in UV_LINK_MODES
+            i += 1
+            continue
+        if not positional_only and installer == "uv" and tok in UV_OPTIONS_WITH_VALUE:
+            if (i + 1 < len(tokens) and tokens[i + 1] not in SHELL_SEPARATORS
+                    and not tokens[i + 1].startswith("-")):
+                skip_next = True
+            i += 1
+            continue
+        # npm's --prefix takes one directory argument, not a package name.
+        if not positional_only and installer == "npm" and tok == "--prefix":
+            if (i + 1 < len(tokens) and tokens[i + 1] not in SHELL_SEPARATORS
+                    and not tokens[i + 1].startswith("-")):
+                skip_next = True
+            i += 1
+            continue
+        # pip -r requirements.txt / --requirement requirements.txt
+        if not positional_only and tok in ("-r", "--requirement", "-c", "--constraint"):
+            if i + 1 < len(tokens) and tokens[i + 1] not in SHELL_SEPARATORS:
+                p = Path(tokens[i + 1])
+                if p.exists():
+                    files.append(p)
+                else:
+                    debug(f"requirements file not found: {p}")
+                skip_next = True
+            i += 1
+            continue
+        # --requirement=foo.txt
+        if not positional_only and tok.startswith(("--requirement=", "-r=", "--constraint=", "-c=")):
+            path_str = tok.split("=", 1)[1]
+            p = Path(path_str)
+            if p.exists():
+                files.append(p)
+            i += 1
+            continue
+        if tok.startswith("-"):
+            # Other flag — skip. Some flags take a value but pip/npm tend to
+            # use --flag=value or boolean flags, so this is OK for v1.
+            i += 1
+            continue
+        # Positional argument — try to interpret as a package name.
+        # If it's a known dep file path, route to check mode instead.
+        base = os.path.basename(tok)
+        if base in DEP_FILES:
+            p = Path(tok)
+            if p.exists():
+                files.append(p)
+                i += 1
+                continue
+        name = normalise_package_name(tok, registry)
+        if name:
+            packages.append(name)
+        else:
+            debug(f"skipping non-package arg: {tok!r}")
+        i += 1
+    return packages, files
+
+
+def find_install_invocations(
+    tokens: list[str],
+) -> list[tuple[str, list[str], list[Path]]]:
+    """
+    Scan tokens for installer calls. Returns a list of
+    (registry, package_names, dep_files) tuples — one per detected install
+    invocation. Empty list means no installs found.
+    """
+    found: list[tuple[str, list[str], list[Path]]] = []
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        base = os.path.basename(tok)
+
+        # uv special-case (multi-word subcommands)
+        if base == "uv":
+            sub = i + 1
+            while sub < len(tokens) and tokens[sub] in UV_GLOBAL_SWITCHES:
+                sub += 1
+            for path in UV_INSTALL_PATHS:
+                if tuple(tokens[sub:sub + len(path)]) == path:
+                    start = sub + len(path)
+                    pkgs, files = collect_install_args(tokens, start, "pypi", "uv")
+                    if pkgs or files:
+                        found.append(("pypi", pkgs, files))
+                    i = start
+                    break
+            i += 1
+            continue
+
+        if base in INSTALLERS:
+            cfg = INSTALLERS[base]
+            # Look at next token for subcommand
+            if i + 1 < len(tokens) and tokens[i + 1] in cfg["subs"]:
+                start = i + 2
+                pkgs, files = collect_install_args(tokens, start, cfg["registry"], base)
+                if pkgs or files:
+                    found.append((cfg["registry"], pkgs, files))
+                i = start
+                continue
+        i += 1
+    return found
+
+
+# ─── phantom-guard invocation ────────────────────────────────────────────────
+
+def _format_fallback_line(name: str, status: str) -> str:
+    """Match phantom-guard's text layout for the fallback path."""
+    if status == "safe":
+        return f"  ✓ {name:<30} safe         [registry-exists fallback]"
+    if status == "not_found":
+        return f"  ❓ {name:<30} not_found    [registry-exists fallback]"
+    return f"      {name:<30} unknown      [registry check failed]"
+
+
+def run_validate(packages: list[str], registry: str) -> tuple[int, str]:
+    """
+    Validate one or more packages. Splits the input into names phantom-guard
+    can handle and names that need the HTTP fallback (e.g. scoped npm).
+    Returns (worst_exit_code, combined_human_output).
+    """
+    if not packages:
+        return PG_SAFE, ""
+
+    eligible = [p for p in packages if pg_can_validate(p)]
+    fallback = [p for p in packages if not pg_can_validate(p)]
+    debug(f"eligible={eligible} fallback={fallback}")
+
+    worst = PG_SAFE
+    chunks: list[str] = []
+
+    if eligible:
+        if not shutil.which(PHANTOM_GUARD_BIN):
+            return PG_RUNTIME_ERROR, (
+                f"slopcheck: phantom-guard binary not found at {PHANTOM_GUARD_BIN}"
+            )
+        cmd = [
+            PHANTOM_GUARD_BIN, "validate",
+            "--no-banner", "--plain",
+            "-r", registry,
+            *eligible,
+        ]
+        try:
+            result = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            return PG_RUNTIME_ERROR, "slopcheck: phantom-guard validate timed out (30s)"
+        except OSError as e:
+            return PG_RUNTIME_ERROR, f"slopcheck: failed to run phantom-guard: {e}"
+        if result.returncode not in range(PG_SAFE, PG_RUNTIME_ERROR + 1):
+            return PG_RUNTIME_ERROR, "slopcheck: unexpected phantom-guard exit"
+        if result.returncode > worst:
+            worst = result.returncode
+        out = (result.stdout or "") + (result.stderr or "")
+        if out.strip():
+            chunks.append(out.rstrip())
+
+    if fallback:
+        for name in fallback:
+            exists = registry_exists(name, registry)
+            if exists is True:
+                chunks.append(_format_fallback_line(name, "safe"))
+            elif exists is False:
+                chunks.append(_format_fallback_line(name, "not_found"))
+                if PG_NOT_FOUND > worst:
+                    worst = PG_NOT_FOUND
+            else:
+                chunks.append(_format_fallback_line(name, "unknown"))
+                # Network failure → fail closed.
+                if PG_RUNTIME_ERROR > worst:
+                    worst = PG_RUNTIME_ERROR
+
+    return worst, "\n".join(chunks)
+
+
+def run_check(file: Path) -> tuple[int, str]:
+    """Run phantom-guard check on a dependency file."""
+    if not shutil.which(PHANTOM_GUARD_BIN):
+        return PG_RUNTIME_ERROR, (
+            f"slopcheck: phantom-guard binary not found at {PHANTOM_GUARD_BIN}"
+        )
+    cmd = [
+        PHANTOM_GUARD_BIN, "check", str(file),
+        "--no-banner", "--plain", "--quiet",
+        "--fail-on", "high_risk",
+    ]
+    try:
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=120,
+        )
+    except subprocess.TimeoutExpired:
+        return PG_RUNTIME_ERROR, "slopcheck: phantom-guard check timed out (120s)"
+    except OSError as e:
+        return PG_RUNTIME_ERROR, f"slopcheck: failed to run phantom-guard: {e}"
+    if result.returncode not in range(PG_SAFE, PG_RUNTIME_ERROR + 1):
+        return PG_RUNTIME_ERROR, "slopcheck: unexpected phantom-guard exit"
+    return result.returncode, (result.stdout or "") + (result.stderr or "")
+
+
+# ─── main ────────────────────────────────────────────────────────────────────
+
+BLOCK_HEADER = "\033[1;31m✗ slopguard:\033[0m blocked package install"
+BLOCK_HEADER_NC = "✗ slopguard: blocked package install"
+
+
+def emit_block_message(reason: str, output: str) -> None:
+    use_color = sys.stderr.isatty() and not os.environ.get("NO_COLOR")
+    header = BLOCK_HEADER if use_color else BLOCK_HEADER_NC
+    print(header, file=sys.stderr)
+    print(f"  {reason}", file=sys.stderr)
+    if output.strip():
+        for line in output.rstrip().splitlines():
+            print(f"  │ {line}", file=sys.stderr)
+
+
+def is_blocking_exit_code(exit_code: int) -> bool:
+    """True when a phantom-guard verdict should block the install."""
+    return exit_code in {PG_HIGH_RISK, PG_NOT_FOUND, PG_INPUT_ERROR, PG_RUNTIME_ERROR}
+
+
+
+def main(argv: list[str]) -> int:
+    if os.environ.get("SLOPGUARD") == "0":
+        debug("SLOPGUARD=0 set; skipping check")
+        return EXIT_OK
+
+    if len(argv) < 2:
+        print("usage: slopcheck <shell command line>", file=sys.stderr)
+        return EXIT_OK  # nothing to check, don't block
+
+    cmdline = " ".join(argv[1:])
+    debug(f"cmdline: {cmdline!r}")
+
+    tokens = tokenize(cmdline)
+    debug(f"tokens: {tokens}")
+
+    invocations = find_install_invocations(tokens)
+    debug(f"invocations: {invocations}")
+
+    if not invocations:
+        return EXIT_OK
+
+    worst_exit = PG_SAFE
+    blocking_reason: str | None = None
+    blocking_output = ""
+
+    for registry, packages, files in invocations:
+        # Validate file-based installs
+        for f in files:
+            debug(f"checking file: {f}")
+            exit_code, output = run_check(f)
+            if output.strip():
+                print(output.rstrip(), file=sys.stderr)
+            if is_blocking_exit_code(exit_code) and exit_code > worst_exit:
+                worst_exit = exit_code
+                blocking_reason = (
+                    f"dependency file '{f}' contains risky packages "
+                    f"(phantom-guard check exit {exit_code})"
+                )
+                blocking_output = ""  # already printed above
+
+        # Validate explicit packages
+        if packages:
+            debug(f"validating {registry}: {packages}")
+            exit_code, output = run_validate(packages, registry)
+            # Always echo the assessment output to stderr so the user sees
+            # the per-package verdict whether or not it's blocking.
+            if output.strip():
+                print(output.rstrip(), file=sys.stderr)
+            if is_blocking_exit_code(exit_code) and exit_code > worst_exit:
+                worst_exit = exit_code
+                verdict = {
+                    PG_HIGH_RISK: "high-risk",
+                    PG_NOT_FOUND: "not found in registry",
+                    PG_INPUT_ERROR: "phantom-guard input error",
+                    PG_RUNTIME_ERROR: "phantom-guard runtime error",
+                }.get(exit_code, f"exit {exit_code}")
+                blocking_reason = f"{registry} install: {verdict}"
+                blocking_output = ""  # already printed above
+
+    if worst_exit == PG_SAFE:
+        return EXIT_OK
+
+    # Block on high_risk, not_found, input_error, and runtime_error.
+    # Suspicious verdicts are warnings only. Fail closed on input/runtime errors.
+    emit_block_message(blocking_reason or "phantom-guard reported risk", blocking_output)
+    return EXIT_BLOCK
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv))
+    except KeyboardInterrupt:
+        sys.exit(130)

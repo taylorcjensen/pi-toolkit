@@ -1,0 +1,8 @@
+{
+  "dimensions": 512,
+  "queryInstruction": "Given a question about previous work, retrieve conversation passages that answer it.",
+  "chunkBytes": 1800,
+  "overlapCharacters": 160,
+  "batchSize": 16,
+  "minimumCharacters": 24
+}

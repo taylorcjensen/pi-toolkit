@@ -83,9 +83,27 @@ async function exists({ name, version, integrity }) {
     return false;
   }
   assert.equal(current.dist.integrity, integrity, 'Different content already published: ' + name);
+  assert.equal(current.dist.tarball, archiveURL({ name, version }));
   assert.equal(doc['dist-tags'].latest, version);
   assert.ok(!('_from' in current || '_resolved' in current) &&
     !/\/Users\/|\/home\/runner\/|\.dotfiles\/|file:\//i.test(JSON.stringify(current)), 'Unexpected file path: ' + name);
+  return true;
+}
+
+function archiveURL({ name, version }) {
+  return `${registry}${name}/-/${name.split('/')[1]}-${version}.tgz`;
+}
+
+// npm can list a new version while downloads still return 404.
+async function downloadable(pkg) {
+  const response = await fetch(archiveURL(pkg), { redirect: 'error', signal: AbortSignal.timeout(20000) });
+  if (response.status === 404) {
+    await response.body?.cancel();
+    return false;
+  }
+  assert.ok(response.ok, 'Cannot download ' + pkg.name + ': ' + response.status);
+  const actual = createHash('sha512').update(new Uint8Array(await response.arrayBuffer())).digest('base64');
+  assert.equal('sha512-' + actual, pkg.integrity, 'Archive mismatch: ' + pkg.name);
   return true;
 }
 
@@ -98,11 +116,28 @@ for (const pkg of pending) {
   console.log('Publishing', pkg.name, pkg.version);
   // Passing a .tgz path to npm can publish the local filename in registry metadata.
   npm(pkg.cwd, 'publish', '.', '--access=public', '--tag=latest', '--provenance', '--loglevel=error');
-  for (const wait of [0, 2000, 5000, 10000, 20000]) {
-    if (wait) await delay(wait);
-    if (await exists(pkg)) break;
-    if (wait === 20000) throw Error('Registry did not confirm ' + pkg.name + '; check before retrying');
+  console.log('Submitted', pkg.name, pkg.version);
+}
+
+// npm accepts uploads before its automated review completes. Let the reviews
+// overlap; never retry a publish because the public readback is still missing.
+const awaitingReview = new Set(packages.values());
+const deadline = Date.now() + 18 * 60_000;
+let wait = 10_000;
+while (awaitingReview.size) {
+  for (const pkg of awaitingReview) {
+    if (await exists(pkg) && await downloadable(pkg)) {
+      awaitingReview.delete(pkg);
+      console.log('Verified', pkg.name, pkg.version);
+    }
   }
-  console.log('Verified', pkg.name);
+  if (!awaitingReview.size) break;
+  const remaining = [...awaitingReview].map(pkg => pkg.name + '@' + pkg.version).join(', ');
+  if (Date.now() >= deadline) {
+    throw Error('Not yet visible. Check npm review status before rerunning: ' + remaining);
+  }
+  console.log('Waiting for npm review:', remaining);
+  await delay(wait);
+  wait = Math.min(wait * 2, 60_000);
 }
 console.log('Published and verified:', pending.length, 'Already matched:', packages.size - pending.length);

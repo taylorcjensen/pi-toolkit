@@ -107,7 +107,9 @@ The [publish workflow](.github/workflows/publish.yml) runs only on manual dispat
 
 1. Update the versions in `packages.json` for every package whose contents changed, including shared helpers and guides. Stage the files and run `node scripts/release.mjs`. Inspect and test the generated archives. The release digest covers every package name, version and SHA-256 of its uncompressed tar, including file modes and headers. Gzip output can vary across platforms. The workflow separately compares the registry’s SHA-512 integrity with the exact compressed archive built on the runner.
 2. Push the reviewed commit to `main`. Run **Actions → Publish to npm → Run workflow** with an empty digest to check the build without publishing. Compare the digest in the workflow log with your local result.
-3. Run the workflow again with the **local** digest. It checks the whole set before publishing, skips versions that match npm exactly, and verifies each new upload. If interrupted, rerun against the same commit and digest.
+3. Run the workflow again with the **local** digest. It checks the whole set before publishing, skips versions that match npm exactly, and verifies each new upload after npm review.
+
+If the workflow stops after an upload, check the package's **Versions** tab on npm. Do not submit a version again while its status is **Validating**. When each submitted version is public, you can run the workflow again with the same commit and digest to finish the release. If a version is still missing after an hour, [contact npm Support](https://www.npmjs.com/support). See [npm's review guidance](https://github.com/npm/cli/issues/9889#issuecomment-7637814576).
 
 ### Trust setup
 

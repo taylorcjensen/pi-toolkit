@@ -105,7 +105,7 @@ The builder prints a new directory under `dist/`. It does not install dependenci
 
 The [publish workflow](.github/workflows/publish.yml) runs only on manual dispatch by the repository owner on `main`. It uses [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) with GitHub OIDC. It needs no npm token. A push, pull request or tag does not publish anything.
 
-1. Update the versions in `packages.json` for every package whose contents changed, including shared helpers and guides. Stage the files and run `node scripts/release.mjs`. Inspect and test the generated archives. The release digest covers every package name, version and SHA-512 integrity value.
+1. Update the versions in `packages.json` for every package whose contents changed, including shared helpers and guides. Stage the files and run `node scripts/release.mjs`. Inspect and test the generated archives. The release digest covers every package name, version and SHA-256 of its uncompressed tar, including file modes and headers. Gzip output can vary across platforms. The workflow separately compares the registry’s SHA-512 integrity with the exact compressed archive built on the runner.
 2. Push the reviewed commit to `main`. Run **Actions → Publish to npm → Run workflow** with an empty digest to check the build without publishing. Compare the digest in the workflow log with your local result.
 3. Run the workflow again with the **local** digest. It checks the whole set before publishing, skips versions that match npm exactly, and verifies each new upload. If interrupted, rerun against the same commit and digest.
 

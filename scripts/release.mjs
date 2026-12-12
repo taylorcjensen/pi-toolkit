@@ -53,12 +53,14 @@ const reviewed = [...packages.keys()].sort().map(name => {
   return [name, version, integrity];
 });
 const hash = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
-const digest = hash(reviewed);
-// Separate compression differences from actual file, mode or tar header changes.
+// zlib can produce different gzip streams on macOS and Linux. Bind the
+// approval to every byte of the tar (including paths, order, modes and headers).
+// Still enforce the runner's exact SHA-512 on registry readback.
+const digest = hash(reviewed.map(([name, version]) => [name, version, packages.get(name).tar]));
 for (const [name, version, integrity] of reviewed) {
   console.log('Package:', name, version, integrity, packages.get(name).tar);
 }
-console.log('Uncompressed digest:', hash(reviewed.map(([name, version]) => [name, version, packages.get(name).tar])));
+console.log('Compressed npm integrity digest:', hash(reviewed));
 console.log('Archives:', packages.size, 'Release digest:', digest);
 if (expected) assert.equal(digest, expected, 'Build does not match the reviewed archives');
 if (!publish) {

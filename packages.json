@@ -1,0 +1,8 @@
+{
+  "review-git": {
+    "version": "1.0.0",
+    "description": "Inspect staged changes, compare commits and read historical files with bounded Git tools for Pi.",
+    "entry": "review-git/tools.ts",
+    "docs": "review-git"
+  }
+}

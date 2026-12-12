@@ -1,0 +1,12 @@
+node_modules/
+dist/
+artifacts/
+*.tgz
+*.log
+*.tsbuildinfo
+*.pyc
+__pycache__/
+.DS_Store
+.env*
+.npmrc
+pi-toolkit.json

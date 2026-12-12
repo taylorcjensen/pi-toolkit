@@ -1,0 +1,55 @@
+name: Publish to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: SHA-256 of the reviewed release (leave blank to verify only)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi-toolkit-npm
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'taylorcjensen/pi-toolkit' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+      - run: node scripts/release.mjs
+        env:
+          RELEASE_DIGEST: ${{ inputs.digest }}
+
+  publish:
+    needs: verify
+    if: inputs.digest != '' && github.ref == 'refs/heads/main' && github.triggering_actor == github.repository_owner
+    environment: npm-production
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+      - run: node scripts/release.mjs --publish
+        env:
+          RELEASE_DIGEST: ${{ inputs.digest }}

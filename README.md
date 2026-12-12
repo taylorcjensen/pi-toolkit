@@ -101,12 +101,23 @@ Keep that directory in place. Pi loads local packages by path. Substitute a key 
 
 The builder prints a new directory under `dist/`. It does not install dependencies or publish. Pi supplies its own SDK and TypeBox. Install each package's other dependencies from its generated manifest when testing outside Pi.
 
-## Publish a package
+## Publish from GitHub Actions
 
-1. In the generated package directory, run `npm pack --ignore-scripts --pack-destination .. --json`. Inspect and test the archive. Keep the generated directory unchanged.
-2. From that directory, run `npm stage publish . --ignore-scripts --access public --tag latest`. **Do not pass a tarball path to npm.** The CLI can include its absolute path in the public `_from` and `_resolved` fields.
-3. Compare the staged SHA-1 with the `shasum` from `npm pack` before approval.
-4. After approval, check the public registry record. Verify that the version's `dist.integrity` matches the archive and that the metadata contains no local paths.
+The [publish workflow](.github/workflows/publish.yml) runs only on manual dispatch by the repository owner on `main`. It uses [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) with GitHub OIDC. It needs no npm token. A push, pull request or tag does not publish anything.
+
+1. Update the versions in `packages.json` for every package whose contents changed, including shared helpers and guides. Stage the files and run `node scripts/release.mjs`. Inspect and test the generated archives. The release digest covers every package name, version and SHA-512 integrity value.
+2. Push the reviewed commit to `main`. Run **Actions → Publish to npm → Run workflow** with an empty digest to check the build without publishing. Compare the digest in the workflow log with your local result.
+3. Run the workflow again with the **local** digest. It checks the whole set before publishing, skips versions that match npm exactly, and verifies each new upload. If interrupted, rerun against the same commit and digest.
+
+### Trust setup
+
+Restrict the `npm-production` GitHub environment to the `main` branch. For each existing package, authorize this repository, environment and workflow for direct publishing. For example:
+
+```sh
+npm trust github @taylorcjensen/pi-skills --repo=taylorcjensen/pi-toolkit --file=publish.yml --env=npm-production --allow-publish
+```
+
+A new package must exist on npm before it can have a trusted publisher. For its first release, inspect the archive, then run `npm stage publish . --ignore-scripts --access public --tag latest` **inside the generated package directory**. Compare the staged SHA-1 with the result of `npm pack --ignore-scripts --pack-destination .. --json` before approval. Never pass a tarball path to npm when publishing: the registry can record it in `_from` and `_resolved`.
 
 ## License
 

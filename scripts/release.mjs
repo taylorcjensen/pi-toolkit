@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { gunzipSync } from 'node:zlib';
 
 const registry = 'https://registry.npmjs.org/';
 const repo = 'taylorcjensen/pi-toolkit';
@@ -42,7 +43,8 @@ for (const id of readdirSync(build).sort()) {
   const archive = readFileSync(join(build, packed.filename));
   const integrity = 'sha512-' + createHash('sha512').update(archive).digest('base64');
   assert.equal(packed.integrity, integrity);
-  packages.set(name, { name, version, integrity, cwd });
+  const tar = createHash('sha256').update(gunzipSync(archive)).digest('hex');
+  packages.set(name, { name, version, integrity, tar, cwd });
 }
 
 assert.ok(packages.size);
@@ -50,7 +52,13 @@ const reviewed = [...packages.keys()].sort().map(name => {
   const { version, integrity } = packages.get(name);
   return [name, version, integrity];
 });
-const digest = createHash('sha256').update(JSON.stringify(reviewed)).digest('hex');
+const hash = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+const digest = hash(reviewed);
+// Separate compression differences from actual file, mode or tar header changes.
+for (const [name, version, integrity] of reviewed) {
+  console.log('Package:', name, version, integrity, packages.get(name).tar);
+}
+console.log('Uncompressed digest:', hash(reviewed.map(([name, version]) => [name, version, packages.get(name).tar])));
 console.log('Archives:', packages.size, 'Release digest:', digest);
 if (expected) assert.equal(digest, expected, 'Build does not match the reviewed archives');
 if (!publish) {

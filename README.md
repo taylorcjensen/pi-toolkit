@@ -99,7 +99,14 @@ pi install "$build/review-git"
 
 Keep that directory in place. Pi loads local packages by path. Substitute a key from `packages.json` to build another package, or run `node scripts/build.mjs` without arguments to build all of them. For a package that lists `dependencies`, run `npm install --ignore-scripts` inside its generated directory before installing it in Pi.
 
-Each command prints a new directory under `dist/`. Run `npm pack --ignore-scripts` in one of its package directories. Inspect and test the archive before release. The build does not install dependencies or publish. Pi supplies its own SDK and TypeBox. Install each package's other dependencies from its generated manifest when testing outside Pi.
+The builder prints a new directory under `dist/`. It does not install dependencies or publish. Pi supplies its own SDK and TypeBox. Install each package's other dependencies from its generated manifest when testing outside Pi.
+
+## Publish a package
+
+1. In the generated package directory, run `npm pack --ignore-scripts --pack-destination .. --json`. Inspect and test the archive. Keep the generated directory unchanged.
+2. From that directory, run `npm stage publish . --ignore-scripts --access public --tag latest`. **Do not pass a tarball path to npm.** The CLI can include its absolute path in the public `_from` and `_resolved` fields.
+3. Compare the staged SHA-1 with the `shasum` from `npm pack` before approval.
+4. After approval, check the public registry record. Verify that the version's `dist.integrity` matches the archive and that the metadata contains no local paths.
 
 ## License
 

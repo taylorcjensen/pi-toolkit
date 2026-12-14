@@ -7,8 +7,8 @@ Pixel maps are the documented exception to ETC's warning against constructing ar
 ```text
 START_PIXELMAP
 PIXELMAP,LOCATION_X,LOCATION_Y,CHANNEL
-3,1,1,51
-3,2,1,52
+1,1,1,101
+1,2,1,102
 END_PIXELMAP
 ```
 
@@ -50,7 +50,7 @@ Do not assume the generic patch-import address statement (“absolute or port/of
 
 ## ETC documentation conflict: axis direction
 
-The two cited pages disagree:
+Two current official pages disagree:
 
 | Official source | X | Y |
 |---|---|---|
@@ -61,18 +61,19 @@ Do not silently pick one. Export a tiny **asymmetric** map from the exact target
 
 ## Do not copy ETC's malformed examples
 
-- Check for data wider than the title row and missing fixture selection. The cited examples contain these defects.
+- The support article's “address data is ignored” example declares the four-column header `PIXELMAP,LOCATION_X,LOCATION_Y,CHANNEL`, but each data row contains five values (for example `1,1,1,12,1`). It appears to have omitted `ADDRESS` from the header. Do not reproduce it.
+- The online-help channel example ends with a blank channel value even though the same page says either `CHANNEL` or `ADDRESS` must be present and nonzero. Do not use that row as a valid import template.
 
 The corrected precedence demonstration would declare all five columns and keep each row rectangular:
 
 ```text
 START_PIXELMAP
 PIXELMAP,LOCATION_X,LOCATION_Y,ADDRESS,CHANNEL
-3,1,1,29,51
+1,1,1,12,101
 END_PIXELMAP
 ```
 
-Here `CHANNEL=51` is nonzero, so `ADDRESS=29` is ignored. This corrected row shape follows the published column rules, but its successful import remains untested in this skill.
+Here `CHANNEL=101` is nonzero, so `ADDRESS=12` is ignored. This corrected row shape follows the published column rules, but its successful import remains untested in this skill.
 
 ## Validation checklist
 

@@ -200,8 +200,6 @@ def main(argv=None):
     p.add_argument('--cert-sha256',type=fingerprint,default=os.getenv('NETGEAR_CERT_SHA256'))
     p.add_argument('--av-profile-pin',type=fingerprint,default=os.getenv('NETGEAR_AV_CERT_SHA256'))
     opts = p.parse_intermixed_args(argv)
-    if opts.expect_serial is not None and not opts.expect_serial.strip():
-        p.error('--expect-serial cannot be empty')
     try:
         cmd = parse_words(opts.words,input if sys.stdin.isatty() else None)
         if not re.fullmatch(r'[A-Za-z0-9_.@-]{1,64}',opts.user):

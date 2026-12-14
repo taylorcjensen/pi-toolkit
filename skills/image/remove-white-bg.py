@@ -12,7 +12,7 @@ Options:
     --counter-size N    Min pixel count for interior holes to stay transparent (default: 500)
     --scale N           Upscale factor for anti-aliasing (default: 4)
 
-If no output is given, writes to <input>.png (must not already exist).
+If no output is given, writes to <input>.png (same name, different extension).
 
 Technique:
     1. Upscale Nx with LANCZOS for supersampled anti-aliasing
@@ -84,9 +84,6 @@ def remove_white_bg(input_path, output_path, invert=False, color=None,
 
         foreground = ~exterior_bg
 
-    if not foreground.any():
-        raise ValueError("No foreground detected; check threshold and border removal")
-
     # Determine fill color
     if color:
         fill_r, fill_g, fill_b = color
@@ -122,8 +119,7 @@ def remove_white_bg(input_path, output_path, invert=False, color=None,
 
     # Downscale — LANCZOS averaging produces smooth anti-aliased edges
     final = out.resize((img.width, img.height), Image.LANCZOS)
-    with open(output_path, "xb") as stream:
-        final.save(stream, "PNG")
+    final.save(output_path, "PNG")
     print(f"Saved: {output_path}")
     print(f"  Size: {img.width}x{img.height}")
     print(f"  Foreground color: ({fill_r:.0f}, {fill_g:.0f}, {fill_b:.0f})")

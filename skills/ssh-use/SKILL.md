@@ -1,43 +1,29 @@
 ---
 name: ssh-use
-description: >-
-  Choose an OpenSSH host alias or identity, inspect effective SSH settings,
-  diagnose authentication failures, or run authorized remote commands with ssh.
-  Use for identity selection with -i, ssh-copy-id, scp, and private-key guardrail
-  blocks. Not for reading or exporting private keys.
+description: "Use SSH from Taylor's Mac: choose the configured identity or host alias, inspect effective SSH settings, run remote commands, and work within Pi's private-key guardrails. Use whenever connecting to another machine with ssh, diagnosing SSH authentication, selecting an identity with -i, using ssh-copy-id/scp, or troubleshooting a guardrail block on an SSH command."
 ---
 
-# Choose an SSH identity
+# SSH from Taylor's Mac
 
-Confirm the authorized host, account, and operation. Use the user's trusted host inventory and SSH configuration, not a guessed address or remembered alias. Never read or copy private-key material.
+## Choose a connection
 
-## Inspect before connecting
+Read `~/.ssh/config` before relying on a remembered host alias or key order; the live file is authoritative. It is permitted to read the SSH config and `~/.ssh/*.pub`, but **not** private keys. Use `ssh -G user@host` to inspect effective settings without connecting, and `ssh-add -l` to see agent identities; neither prints private-key material.
 
-1. If permitted, check the relevant entries and includes in `~/.ssh/config`. Do not run commands with an untrusted config. Even config evaluation can execute local `Match exec` commands.
-2. Use `ssh -G alias` or `ssh -G user@host` for effective settings without opening an SSH session. Check the destination before adding any explicit `-i` override. Do not include protected key paths in inspection commands. Limit output to relevant fields, for example:
+Check global and per-host `AddKeysToAgent`, `UseKeychain`, `IdentityFile` and `IdentitiesOnly` settings. Host-specific `IdentityFile` entries can add to global entries; check `ssh -G` instead of assuming they replace the global list. For machine-specific accounts and changing LAN addresses, search the shared notebook before guessing.
 
-   ```bash
-   ssh -G example.org | grep -E '^(hostname|user|port|identityfile|identitiesonly) '
-   ```
+Prefer `ssh host-alias` or `ssh user@host` when the config already handles identity selection. Use `ssh -i ~/.ssh/id_ed25519 user@host` only when the host needs a specific key. `-i` selects a private key for OpenSSH; it does **not** request that Pi read the key's contents.
 
-3. Check all `identityfile` entries. Host-specific entries can add to global entries rather than replace them. If permitted, use `ssh-add -l` for fingerprints of identities available through the agent. Do not publish the identity list.
-4. Prefer the configured alias when it already selects the correct account and key. If the server rejects too many identities, check the identity list and `IdentitiesOnly` before retrying. `IdentitiesOnly=yes` restricts agent selection but does not discard configured identity files.
+## Guardrail-compatible commands
 
-## Run the requested operation
-
-On first contact, verify the server fingerprint through an independent trusted channel before trusting the key. Adding a key to known hosts changes local state. Stop on a changed key or an unverifiable host. Do not turn off host verification or automatically accept new keys.
-
-For an authorized check of a known host, substitute the confirmed destination and, only if needed, the approved key path:
+Pi's `credentials-dirs` rule denies direct access to private keys, but its `bash` hook permits identity selection for a **single, direct** `ssh` invocation. Examples:
 
 ```bash
-ssh example.org 'hostname'
-ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 user@example.org 'hostname'
+ssh host-alias 'hostname'
+ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new user@host 'hostname; printf "HOME=%s\n" "$HOME"'
 ```
 
-`-i` lets OpenSSH select an identity without exposing its contents to the agent. `BatchMode=yes` avoids interactive prompts. Quote fixed remote commands so shell operators and variables are evaluated remotely. Never interpolate untrusted text into remote shell code. Check the exit status and relevant output before reporting success. If a connection drops during a change, check the remote state before retrying.
+For a command mentioning a protected identity path, use the literal `ssh` executable, with `-i <key>` or `-i<key>` (or `-o IdentityFile=<key>`). The local options accepted by this exception are `IdentitiesOnly=yes`, `BatchMode=yes`, numeric `ConnectTimeout`, `PreferredAuthentications=publickey`, and `StrictHostKeyChecking=accept-new`. The destination follows the options. Quote remote commands so semicolons, redirections, and `$HOME` execute on the remote machine rather than locally. The hook pins eligible `ssh` invocations to `/usr/bin/ssh` to avoid a shadowed executable.
 
-## Respect key protections
+A private-key path in `cat`, `read`, `cp`, `scp` source arguments, shell redirections, `ssh -F`, or a local `ProxyCommand` remains blocked. Compound local commands, assignments or redirects around a protected-key `ssh` invocation, dynamic local shell expansions, and unsupported local SSH options do not qualify for this narrow exception. Split local setup/inspection into separate tool calls rather than appending `;` or a pipeline to an `ssh -i` command. Use a `.pub` file with `ssh-copy-id -i` when authorized to install a public key; never copy a private key to a remote host.
 
-Local policy may allow a single direct `ssh` command with `-i` while blocking other uses of a protected path. Keep local setup and inspection separate. Do not wrap the invocation in a pipeline, compound command, or another interpreter. Do not pass a private key as a file to transfer with `scp`. Use only a `.pub` file with `ssh-copy-id -i`, and only with explicit authorization to install that public key.
-
-If blocked, stop, report the command and rule with sensitive details redacted, and ask how to proceed. Never hide paths, change tools, or disable protections to bypass a refusal.
+If a command is blocked, stop and report the blocked command and rule. Do not conceal the key path, wrap the command in another interpreter, or disable the guardrail to get around it. If a legitimate option is missing from the exception, update the guardrail and its regression tests instead. On first contact, verify the host identity before trusting a newly accepted host key; `accept-new` changes local known-hosts state.

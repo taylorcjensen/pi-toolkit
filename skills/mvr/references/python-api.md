@@ -1,6 +1,6 @@
 # pyMVR and pyGDTF recipes
 
-These examples target the pinned versions in `../requirements.txt`. Run them with the Python interpreter in the prepared virtual environment. The libraries are useful for modeling and inspection; their writers do not guarantee an unchanged show plot outside an explicitly verified edit.
+These examples target the pinned versions in `../requirements.txt`. Run them with `~/.dotfiles/tools/mvr/venv/bin/python`. The libraries are useful for modeling and inspection; their writers do not guarantee an unchanged show plot outside an explicitly verified edit.
 
 ## Read an MVR with pyMVR
 
@@ -82,11 +82,11 @@ writer = pymvr.GeneralSceneDescriptionWriter()
 writer.serialize_scene(mvr.scene)
 if hasattr(mvr, "user_data"):
     writer.serialize_user_data(mvr.user_data)
-writer.files_list = [(str(path), name) for path, name in resources]
+writer.files_list = [(str(resource_path), original_member_name), ...]
 writer.write_mvr(str(new_output_path))
 ```
 
-This fragment assumes an open `mvr`, a fresh `new_output_path`, and `resources` containing a local path and exact archive name for each retained resource. Avoid this route for lossless edits to an existing plot without a semantic fixture-by-fixture diff: pyMVR can reorder child nodes and inserts zero IDs for fixtures missing IDs. It also requires every retained resource to be supplied explicitly and its file-pack errors need checking. A valid ZIP alone does not establish equivalence.
+Here `resource_path` is an existing local file and `original_member_name` is its exact archive name; the `...` is a placeholder, not runnable code. Avoid this route for lossless edits to an existing plot without a semantic fixture-by-fixture diff: pyMVR can reorder child nodes and inserts zero IDs for fixtures missing IDs. It also requires every retained resource to be supplied explicitly and its file-pack errors need checking. A valid ZIP alone does not establish equivalence.
 
 The pyGDTF writer can serialize a modified profile and copy other original GDTF archive members:
 

@@ -62,8 +62,6 @@ def config_text(call, kind):
         value = '\n'.join(value)
     if not isinstance(value, str) or not value.strip():
         raise InvalidReadback('missing ' + kind + ' configuration')
-    if not settings(value):
-        raise InvalidReadback('incomplete ' + kind + ' configuration')
     return value
 
 

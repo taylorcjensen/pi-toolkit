@@ -2,7 +2,7 @@
 
 `netgear-av <show|configure|run> switch <current-management-IP> ...`
 
-The target is **one literal IP**. There are no switch numbers, names, aliases, hostname/DNS lookups, discovery, site mapping or default targets. The name and serial in output describe what answered. If the operator hasn't supplied an unambiguous IP, ask for it. A profile or VLAN *on that device* may still have a name. No REPL or plan file is needed.
+The target is **one literal IP**. There are no switch numbers, names, aliases, hostname/DNS lookups, discovery, site mapping or default targets. The name and serial in output describe what answered. If Taylor hasn't supplied an unambiguous IP, ask for it. A profile or VLAN *on that device* may still have a name. No REPL or plan file is needed.
 
 ```sh
 netgear-av show switch 192.0.2.10
@@ -29,7 +29,7 @@ The REST port table reads per-VLAN membership for VLANs reported by switch port 
 
 | After `configure switch IP` | Effect |
 |---|---|
-| `name "Main switch"`, `location "Control room"` | Change the device label/location, preserving the other field. Neither becomes a target alias. |
+| `name "FOH Primary"`, `location "Control room"` | Change the device label/location, preserving the other field. Neither becomes a target alias. |
 | `port 8 label "NDI camera"`, `ports 8-10 poe on` | Label a port or enable/disable PoE on explicitly selected ports. These are sequential, not atomic, across a range. |
 | `port 8 profile NDI` | Assign an existing, unambiguous device AV profile as the untagged access profile. This is not a trunk editor. Refuses LAG members, trunks, known infrastructure peers or disagreeing initial AV/membership/PVID state. Takes a private before-image, checks for drift, then verifies both layers and the PVID. A discrepancy stops the command; no blind repair or save. |
 | `vlan 7 create "Show Control"`, `vlan 7 name "Control"`, `vlan 7 igmp on` | Create a **switch-layer** VLAN, rename an existing VLAN, or change its IGMP setting. Creation doesn't create an Engage profile, enable routing or assign any ports. Use a profile-aware workflow when the site owns the VLAN definition. |
@@ -39,19 +39,19 @@ For an IP move, independently verify that the new IP is allocated and outside co
 
 ## `run`
 
-- `backup [NEW_FILE]`: export running and startup switch configurations to a **new** private JSON file. Default: `~/Library/Application Support/NETGEAR AV/backups/`. Configs may contain credentials. Confirm this directory is approved and private before any default backup or profile edit, which also creates a backup. Don't print or commit the file. It is **not** a vendor AV `.cfg`, an Engage site export, or an automatic restore. Keep a current full AV backup for profile changes.
+- `backup [NEW_FILE]`: export running and startup switch configurations to a **new** private JSON file. Default: `~/Library/Application Support/NETGEAR AV/backups/`. Configs may contain credentials. Don't print or commit the file. It is **not** a vendor AV `.cfg`, an Engage site export, or an automatic restore. Keep a current full AV backup for profile changes.
 - `save`: copy the entire running config to startup and check it against the pre-save config, ignoring export comments/headers. Already saved is a no-op.
 - `port 8 poe-cycle`: explicitly power-cycle one enabled PoE port. An accepted command isn't proof the attached device recovered.
 - `reboot`: request a reboot of this one switch only if running and startup agree. Reports acceptance, not a claim the switch came back.
 
 ## Access and setup
 
-Use the shell function in [the skill](../SKILL.md#use-the-cli). Requires Python 3.9+ standard library and macOS OpenSSH (`/usr/bin/ssh`); no daemon or pip install. Password-based SSH needs the bundled `scripts/ssh-askpass` executable. Use `netgear-av --help` for grammar and flags.
+`stow pi` installs `~/.pi/agent/bin/netgear-av` on the existing PATH. Uses Python 3.9+ standard library and macOS OpenSSH; no daemon or pip install. Use `netgear-av --help` for grammar and flags.
 
-- Authorized switch account: `SWITCH_USER` (defaults to `admin`) or `--user`; `SWITCH_PASSWORD` injected securely into the process environment, or a hidden terminal prompt. **No password flag.** To use an available SSH key where supported, leave the password blank. `--expect-serial SERIAL` enforces a known identity. Use it once identified, especially for changes. Do not use the CLI unless any automatic SSH fallback is authorized too.
+- Authorized switch account: `SWITCH_USER` (defaults to `admin`) or `--user`; `SWITCH_PASSWORD` injected into guarded Bash, or a hidden terminal prompt. **No password flag.** To use an available SSH key where supported, leave the password blank. `--expect-serial SERIAL` enforces a known identity.
 - HTTPS: system trust or `NETGEAR_CA_FILE` / `--ca-file` with an IP subject alternative name, or an independently verified `NETGEAR_CERT_SHA256` / `--cert-sha256`. There is no insecure mode or automatic certificate enrollment.
 - AV profiles: supply the independently trusted device-specific `NETGEAR_AV_CERT_SHA256` / `--av-profile-pin` for the separate AV session. New models/builds use the common profile format unless an operation has a documented exception. Missing optional AV data shows as `unknown` in a general port table; an explicit profile request reports the failure. A trust or authentication failure stops the command. ConfigAgent membership is not a substitute for a profile write.
-- SSH: on REST unavailability, supported inventory/port/VLAN/neighbor/STP reads can use the verified switch CLI on the same IP. Management renumbering uses SSH because the referenced ConfigAgent schema has no management-interface setter. SSH requires an independently trusted entry in `known_hosts`, and a key/agent or the normal switch password. It doesn't consult host aliases or auto-accept a key. Denied access, identity changes and failed write verification stop the command. If neither higher rung can perform an operation, use a verified, authenticated direct HTTP(S) surface, then the Engage UI per the skill. The CLI does not automate an open GUI or a controller-wide site export.
+- SSH: on REST unavailability, supported inventory/port/VLAN/neighbor/STP reads can use the verified switch CLI on the same IP. Management renumbering uses SSH because the supplied ConfigAgent schema has no management-interface setter. SSH requires an independently trusted entry in `known_hosts`, and a key/agent or the normal switch password. It doesn't consult host aliases or auto-accept a key. Denied access, identity changes and failed write verification stop the command. If neither higher rung can perform an operation, use a verified, authenticated direct HTTP(S) surface, then the Engage UI per the skill. The CLI does not automate an open GUI or a controller-wide site export.
 
 ## Command compatibility
 
@@ -59,6 +59,6 @@ No entry is needed for a new release. After identification, the CLI uses the com
 
 **When a real wire difference is found:** add one entry to `VARIANTS` in [command_formats.py](../scripts/command_formats.py), keyed by surface, verb and canonical operation (e.g. `('av', 'POST', 'profile/port')`). A `Variant` selects a `Wire` with just the changed relative path, pure `(query, body)` encoder, or GET reply decoder; return the normal internal shape so the existing checks still run. For SSH it selects a command template. Use `None` only for a demonstrated unsupported operation; never infer that from an old manual's missing entry.
 
-Scope a rule by family or exact model. Use numeric **switch firmware**, not the ConfigAgent API version, for optional `since` (inclusive) and `before` (exclusive) tuple bounds. An open upper bound inherits forward. Exact model beats family; within that scope a matching version range beats the unbounded rule. An unrecognized firmware string uses the model/family default or common format. Equally specific overlapping exceptions fail before send. Verify each exception offline against synthetic responses. Don't add a driver per switch, a probe run at startup, or a write to discover support.
+Scope a rule by family or exact model. Use numeric **switch firmware**, not the ConfigAgent API version, for optional `since` (inclusive) and `before` (exclusive) tuple bounds. An open upper bound inherits forward. Exact model beats family; within that scope a matching version range beats the unbounded rule. An unrecognized firmware string uses the model/family default or common format. Equally specific overlapping exceptions fail before send. Add a captured or sanitized case to the [command tests](../tests/test_commands.py); the synthetic alternate-profile test shows the whole path. Don't add a driver per switch, a probe run at startup, or a write to discover support.
 
-Sources: see the [access reference](access.md) for model-specific documentation; NETGEAR [M4250/M4350 CLI Command Reference](https://www.downloads.netgear.com/files/GDC/M4350/M4350_CLI_Manual_EN.pdf), `show version`, `show ip management`, `ip management` and `show interfaces status`.
+Sources: the local M4250 and M4300 ConfigAgent specs and FOH port/profile captures in the [access reference](access.md); NETGEAR [M4250/M4350 CLI Command Reference](https://www.downloads.netgear.com/files/GDC/M4350/M4350_CLI_Manual_EN.pdf), `show version`, `show ip management`, `ip management` and `show interfaces status`.

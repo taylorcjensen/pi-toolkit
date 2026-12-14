@@ -38,7 +38,7 @@ Keep UIDs as strings (they are 64-bit and may lose precision as JSON numbers in 
 
 ## Write only the requested change
 
-For an existing **named note resource** (not a timeline annotation), check the installed Notes schema before proceeding. Don't make a production write just to test access.
+A known working reversible edit on Designer 34.1.2 was an update to an existing **named note resource**, not a timeline annotation. Don't make a production write just to test access.
 
 1. List `GET /api/session/notes`, select an unambiguous resource, then `GET /api/session/note?uid=NOTE_UID`. Capture `.result.note` (UID and name) and `.result.text` exactly, including an empty string.
 2. If authorized, send JSON `{"note":{"uid":"NOTE_UID","name":"EXISTING_NAME"},"text":"NEW_TEXT"}` to `POST /api/session/note` with `Content-Type: application/json`. Build JSON with an encoder. See the [Notes schema in the session spec](https://developer.disguise.one/specs/session.swagger.json).
@@ -48,7 +48,7 @@ For transport actions, consult the installed action schema: some expect a list o
 
 ## Read or edit Designer objects with Python
 
-Use during programming, on a show copy when practical. The documented [`POST /api/session/python/execute`](https://developer.disguise.one/python-api/execution-api/) runs on Designer's main thread in embedded **Python 2.7** on builds with that runtime, not the client's Python. Verify the runtime first. Do not use it during a performance, as a poll, or as a recurring OSC bridge. Use only reviewed Designer scripts on the authorized session. `d3` types and globals (`state`, `resourceManager`, etc.) are injected into the one-shot script's function scope; don't add `from d3 import *` there.
+Use during programming, on a show copy when practical. The documented [`POST /api/session/python/execute`](https://developer.disguise.one/python-api/execution-api/) runs on Designer's main thread in embedded **Python 2.7**, not the Mac's Python. Do not use it during a performance, as a poll, or as a recurring OSC bridge. Use only reviewed Designer scripts on the authorized session. `d3` types and globals (`state`, `resourceManager`, etc.) are injected into the one-shot script's function scope; don't add `from d3 import *` there.
 
 Example: inspect inbound OSC bindings for **one** Transport Manager when GETs don't expose the binding. Put this code in a local file, replacing `TARGET_UID` with the UID from `session/transport/transports`.
 
@@ -80,5 +80,5 @@ Set `D3_SCRIPT` to the path of the reviewed file. Expected output is one line pe
 ```
 
 - For returning structured data, use JSON-serializable values and decode `returnValue` as JSON; `pythonLog` contains prints, and `d3Log` may include unrelated app messages. For outbound timeline OSC, inspect the target track's `getLeafLayers(OscControlModule)` and read its `command`, `osc device`, and `auto resend` sequences on the installed build.
-- For an authorized edit, guard on the expected project, object UID/path, and current value in the script. Read the [resource guide](https://developer.disguise.one/python-api/guides/resources/): `markDirty(resource)` before mutation, then, only if saving is authorized, use the documented save method (typically `saveOnDelete()` on the named resource or nearest named parent). Use the [track and sequencing guide](https://developer.disguise.one/python-api/guides/track-and-sequencing/) and [transports guide](https://developer.disguise.one/python-api/guides/transports/) instead of copying numeric enum values or resource paths from another build.
+- For an authorized edit, guard on the expected project, object UID/path, and current value in the script. Read the [resource guide](https://developer.disguise.one/python-api/guides/resources/): `markDirty(resource)` before mutation, then use the documented save method (typically `saveOnDelete()` on the named resource or nearest named parent). Use the [track and sequencing guide](https://developer.disguise.one/python-api/guides/track-and-sequencing/) and [transports guide](https://developer.disguise.one/python-api/guides/transports/) instead of copying numeric enum values or resource paths from another build.
 - Don't assume undo covered a timed-out or partially saved operation. Inspect with a separate read before retrying or applying a rollback. If the version lacks the needed API, use Designer's UI with the operator or ask for an appropriate show copy; don't experiment on the running show.

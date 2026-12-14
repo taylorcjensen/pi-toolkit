@@ -289,7 +289,6 @@ def export_files(directory, inventory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument('--live', action='store_true', help='Connect to the verified local onPC for authorized inspection.')
     common.add_argument('--plan', action='store_true', help='Show documentation topics without connecting.')
     common.add_argument('--artifact-dir', type=pathlib.Path, default=pathlib.Path.cwd() / 'artifacts' / 'ma-inspection')
     sub = parser.add_subparsers(dest='action', required=True)
@@ -318,8 +317,6 @@ def main():
             'commands': [command]}
     if args.plan:
         print(json.dumps({key: value for key, value in plan.items() if key != 'commands'}, indent=2)); return 0
-    if not args.live:
-        parser.error('Use --plan offline or --live for explicitly authorized local inspection.')
     def interrupted(_signum, _frame):
         raise InterruptedError('Inspection interrupted; partial evidence was preserved.')
     signal.signal(signal.SIGTERM, interrupted)

@@ -1,52 +1,46 @@
-# Offline plot to layout plan
+# Plot layouts for grandMA3
 
-Use [grandma3](../SKILL.md) for scope and authorization. These Python 3.9+ helpers do not connect, import an image, create a layout or change the show. They produce registration evidence and a placement plan for integer fixture IDs. Do not feed untrusted SVGs, scripts or external resources to a renderer. Use a reviewed local master and a private working directory.
+Design for selecting and reading a fixture at the console, not for reproducing a printed sheet at full-page zoom. **Use a large native MA canvas and large, square native fixture controls.** The PNG supplies the drawing; the MA element supplies selection, the dimmer bar and the live value. Keep the two registered, not baked together.
 
-## Register landmarks
+## Start here
 
-Identify the correct plan viewport, crop, orientation and units. Remove title blocks and duplicate viewports from consideration. Match well-spaced, unambiguous landmarks visible in both frames. Pick a maximum acceptable residual in **destination units** before fitting. Use at least three non-collinear fit points and a separate check. For example, save this synthetic identity case as `ties.csv`:
+| Setting | Starting point |
+|---|---|
+| Background | **1920 × 1080**, transparent RGBA, with a self-contained SVG master. Proof on charcoal, not white. |
+| MA layout canvas | **9600 × 5400 layout units** for that image; same aspect, typically centered at `(0,0)`. This is a 5× layout scale, not a request for a giant PNG. |
+| Moving lights | **100 × 100**. Give movers one size, including tilt-only motorized battens. Do not size from the drawn casing or the fixture model. |
+| Practicals and other fixed units | **50 × 50** on the main overview. Give them one consistent size. |
+| Sparse procession, lobby or detail | **140 × 140** worked for the procession practicals. Enlarge only that layout; use the closest pair, available label clearance and canvas edge as limits. |
 
-```csv
-id,role,src_x,src_y,dst_x,dst_y
-a,fit,0,0,0,0
-b,fit,400,0,400,0
-c,fit,0,200,0,200
-d,check,300,150,300,150
-```
+These are Taylor’s preferred starting sizes, not MA limits. **Fit-to-view still fits the whole drawing.** Scaling the canvas, positions and squares together preserves their relative footprint at that zoom; it gives them room for native text and values as you zoom in. To make targets visibly larger at the *same* zoom, increase their sides relative to the canvas. Do not scale the backdrop at the same time for that request.
 
-```bash
-python3 "$skill/layouts/scripts/register.py" ties.csv --tolerance 1
-```
+## Choose the job
 
-Use `--flip-y` only for opposite handedness. The JSON matrix maps `[src_x, src_y, 1]` to destination coordinates by row. This is a similarity transform (uniform scale, rotation and translation), not a perspective correction. Review every residual and outlier; lack of an independent check is provisional even on successful exit. Stop for mismatches, collinearity or unexplained scale differences. Do not force a fit across unrelated viewports.
+- **New artwork:** read [Drafting and registration](references/drafting.md). Start with [the synthetic master](examples/Rehearsal.svg); it carries the approved line, color, type and layer conventions. Use a separate plate when spaces have different plan registrations.
+- **Update an existing background:** replace the existing image asset in place, retaining its Image Pool identity and current Appearance/layout links. Do not create a duplicate image or appearance for each revision. If that asset is shared and replacement would affect unrelated layouts, resolve the intended scope rather than silently duplicating it. Keep rollback artwork in project artifacts, not extra live pool objects.
+- **Numbers-only version:** start with the *finished* layered SVG. `artwork.py` removes only `symbols`. Every FID, leader, scenery outline, pipe label and the viewport stays put. Do not calculate label placement again. Keep both editions. An artwork request is not permission to switch a live layout.
+- **Place fixtures:** use `plan.py` on the **full** master, even if the **numbers-only** PNG will be the canvas. Both have the same registration. Cross-check FIDs against the live patch. The planner writes rectangles; it cannot send commands.
+- **Resize existing squares:** do not re-register, re-render or reimport anything. Use the center-preserving `resize` job in [Live layouts](references/live-layouts.md). A bigger canvas is a different operation: scale all element centers about the canvas center along with the dimensions.
+- **Live changes:** follow [the main skill's connection and scope rules](../SKILL.md); use the version-matched MA Terminal. `scripts/layout.lua` requires the intended DataPool, layout number and name, and canvas appearance. It accepts an offline plan or resize request and makes **no show edits unless `apply=true`**. It does not select fixtures, set output, change the patch or save the show. Use `mvr` when reading MVR/GDTF archives.
 
-## Prepare anchors and inventory
+## Runnable offline example
 
-Apply the verified transform to the actual fixture centers. Record the resulting **root viewBox** coordinates on the immediate children of one top-level `symbols` group. Child geometry is not measured. Use an SVG namespace, integer width and height, no root or symbols-group transform and `xMidYMid meet`. Keep the same crop, padding and aspect ratio when preparing the background. Example `master.svg`:
-
-```svg
-<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
-  <g id="symbols">
-    <circle id="unit-7" data-registered-xy="80 60" cx="80" cy="60" r="6"/>
-    <circle id="unit-9" data-registered-xy="300 150" cx="300" cy="150" r="6"/>
-  </g>
-</svg>
-```
-
-Reconcile the role lists against an independent patch inventory, not just the drawing. Assign each positive integer FID once. For unplotted fixtures supply an explicit note anchor in SVG units or `null` to skip and report. Never invent placement. `keepouts` are `[x,y,width,height]` in SVG coordinates. Canvas center, dimensions, button sides and gap are integer layout units. Example `roles.json`:
-
-```json
-{"canvas":{"center":[0,0],"size":[2000,1000]},"roles":{"moving":[7],"practical":[9,11]},"sizes":{"moving":100,"practical":50},"gap":5,"unplotted":{"11":null},"keepouts":[[170,80,20,20]]}
-```
-
-## Project and verify
+Run from a job directory under the project’s `artifacts/`, not in the skill. These commands do not connect to MA:
 
 ```bash
-python3 "$skill/layouts/scripts/plan.py" master.svg roles.json --out placement.tsv
+skill="$HOME/.pi/agent/skills/grandma3/layouts"
+python3 "$skill/scripts/artwork.py" "$skill/examples/Rehearsal.svg" --out edition --proof
+python3 "$skill/scripts/plan.py" edition/Rehearsal.svg "$skill/examples/roles.json" --out targets.tsv
 ```
 
-Use a fresh output path each run. The header gives the plan format and version; the canvas row gives center and dimensions. Fixture rows give FID, role, source (`plot` or `note`), lower-left X/Y and square side. The projection includes letterboxing and reverses the SVG Y direction. Do not flip the projected result again.
+`edition/` contains the full and numbers-only PNGs and SVGs. `proofs/` is for review, **not** the console. For new artwork, install the chosen transparent PNG under `~/MALightingTechnology/gma3_library/media/images/` with a distinct name. For an existing background revision, replace its existing asset instead of adding another named image; update the existing Image Pool object as well, preserving its links. Copying it there makes it available for import; it does not create an Image Pool object or change an appearance. Keep reusable masters, the ID map, source registration and any manual exceptions in the project.
 
-If the operator permits displacement, `--fit --max-offset 20` allows bounded adjustments per axis and requires optional `z3-solver` when conflicts need solving. Each mark must remain inside its own button. Review all nudges, keepouts and skipped IDs. Resolve infeasible neighborhoods with a revised design or a detail layout, not silent shrinkage. Confirm that distant anchors still align, labels are legible and hit areas are clear at the actual display size. A collision-free plan does not verify rendered alignment.
+## Placement contract
 
-The TSV is not an MA import format. For authorized implementation, back up the show, inventory layout and appearance dependencies, preserve object identity, locked and unrelated elements, and verify real position, size, fixture association and background registration by readback. Never trigger controls to validate placement.
+- Each direct child of the full master’s `symbols` group is `unit-<FID>` with `data-registered-xy="x y"` in **root viewBox coordinates**. The coordinate is the fixture, not the printed number. Each FID has an independent label in `ink`. Keep leaders outside `symbols`.
+- [roles.json](examples/roles.json) lists one class per integer FID. Identify movers from actual Pan **or** Tilt capability, not channel-number ranges. Verify subfixtures and modes where a parent doesn't expose motion. Put confirmed exceptions in the job data, not in a universal fixture-name table.
+- `unplotted: {"901": [x,y], "902": null}` means a selectable **note** target for 901, next to an explicitly unplotted label, and **skip** 902. Neither is a physical location. Never turn missing XY into `0,0` or place every extra fixture in the patch.
+- Optional `keepouts` are `[x,y,width,height]` in SVG sheet units, measured down from the top left, for lettering, other controls or reserved margins. The planner cannot see arbitrary artwork as an obstacle. `sizes`, `gap` and `--max-offset` are **MA units**.
+- Default: centered squares, no overlaps. The planner names conflicts rather than quietly shrinking fixtures. For close pairs, `--fit` allows small, reported nudges with each registered point still **inside its own square**. Adjusting a label/leader, or making a detail layout, is preferable to obscuring a neighbor. For a center-preserving resize, never invoke packing behind the operator’s back.
+
+Native readout limits and the targeted apply/resize recipes are in [Live layouts](references/live-layouts.md). Do not open the console merely to create artwork, install this skill, or test the helpers.

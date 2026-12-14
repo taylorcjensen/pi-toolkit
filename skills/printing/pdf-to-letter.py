@@ -5,7 +5,7 @@ Usage:
     python3 pdf-to-letter.py input.pdf [output.pdf]
 
 If no output is given, writes to <input>_letter.pdf.
-Requires an unused output path. Handles multi-page PDFs. Saves the result without opening a viewer or printing.
+Handles multi-page PDFs. Saves the result without opening a viewer or printing.
 """
 
 import sys
@@ -14,7 +14,7 @@ import pypdfium2 as pdfium
 
 LETTER_W = 8.5 * 72  # 612 pts
 LETTER_H = 11.0 * 72  # 792 pts
-MARGIN = 0.25 * 72    # 0.25" layout inset; check actual printable area
+MARGIN = 0.25 * 72    # 0.25" minimum margin for most printers
 
 
 def main():
@@ -76,7 +76,7 @@ def main():
 
         print(f"  Page {i+1}: {src_w/72:.2f}x{src_h/72:.2f}\" -> letter ({pct:.0f}% scale)")
 
-    with open(output_path, "xb") as f:
+    with open(output_path, "wb") as f:
         dst.save(f)
 
     print(f"Saved: {output_path}")

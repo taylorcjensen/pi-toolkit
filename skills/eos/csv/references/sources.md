@@ -1,6 +1,6 @@
 # Sources and evidence boundaries
 
-Check these sources against the target release. Treat each export as evidence for that show and release only.
+Accessed 2026-09-14. ETC pages are authoritative for the claims attributed to them; the sample export is evidence about one show/version only. Anything labeled inference or untested requires an offline target-version check.
 
 ## Official ETC sources
 
@@ -40,12 +40,14 @@ Check these sources against the target release. Treat each export as evidence fo
 ## Evidence vocabulary for answers
 
 - **Verified official fact:** directly supported by one of the ETC pages above. Cite the page.
-- **Observed export fact:** measured in the supplied file. State the scope and version if known.
+- **Observed sample fact:** measured from the complete sample scan in `observed-sample.md`. State that it is one export.
 - **Inference:** interpretation based on names/relationships, such as treating a row tuple as a practical identity. Label it and preserve unknowns.
 - **Untested behavior:** an edit or corrected example not imported into Eos during this work. Never describe it as accepted or safe in production.
 
 ## What was not validated
 
-- File inspection does not test runtime import.
-- No source here establishes a complete enum for target/reference/track/mark/block/assert/effect codes.
+- No Eos console or Eos Nomad runtime import was performed.
+- No show data was uploaded, imported, or modified.
+- The sample did not reveal its originating Eos software version in the CSV itself.
+- No source establishes a complete enum for target/reference/track/mark/block/assert/effect codes.
 - No source promises byte-stable CSV round trips through Python or a spreadsheet.

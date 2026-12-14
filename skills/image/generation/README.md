@@ -10,7 +10,9 @@ Keep the original references intact. A request to use private material locally i
 
 ## Pi image-model path
 
-This path is optional. Use it only if the installed Pi has codemode and documents the image methods below in its `docs/codemode.md`. Otherwise use an available authorized image tool according to its own schema. If none is available and deterministic drawing won't meet the brief, report the missing capability.
+Before using the `models` API in codemode, read the installed API documentation:
+
+`~/.pi/agent/npm/node_modules/@earendil-works/pi-coding-agent/docs/codemode.md`
 
 Discover currently authenticated image models; don't assume the chat model or an API-key name implies image-generation support:
 
@@ -50,7 +52,7 @@ For reference images or generative edits, the API accepts image blocks alongside
 ## Deliver an actual file
 
 - Check `stopReason` and whether output contains an image; provider text alone is not a completed image.
-- Send image blocks to `image(block)`, never print base64 with `text` or `console`. If codemode returns temporary file paths, use them as the source for delivery. Otherwise use the integration's documented file export.
+- Send image blocks to `image(block)`, never print base64 with `text` or `console`. Codemode saves those images to temporary files and reports their paths.
 - Copy useful outputs from those returned paths to a durable project/artifact destination before finishing. The raw `generateImages` result is not itself a saved deliverable.
 - Inspect the saved image for the requested subject, composition, obvious artifacts, text accuracy, and preservation of required elements. Verify dimensions or alpha with an image library when material to the request; requested options do not prove the returned format.
 - Revise against concrete defects, not an automatic candidate tournament. Keep useful alternatives when requested. Describe material limitations honestly.

@@ -1,6 +1,6 @@
 ---
 name: printing
-description: Prepare documents for paper or PDF output. Use for printing, print-to-PDF, printer/media/feed settings, envelopes, shipping labels, and PDF paper sizing or clipping. Not for ordinary document reading, OCR, general content editing, or public sharing/publishing.
+description: Prepare documents for paper or PDF output. Use for printing, print-to-PDF, exporting TiddlyWiki/TW tiddlers or wiki notes to PDF, printer/media/feed settings, envelopes, shipping labels, and PDF paper sizing or clipping. Includes the established tid2pdf exporter. Not for ordinary document reading, OCR, general content editing, or public sharing/publishing.
 ---
 
 # Printing
@@ -10,13 +10,14 @@ Produce the requested PDF or physical printout, using the source's established e
 ## Choose the workflow
 
 - **An existing printable document:** identify the file, destination printer, and relevant media/scale/copies from the request and current configuration; then submit the requested job.
-- **Envelopes, shipping labels, or odd-size PDFs:** read [envelopes and labels](envelopes-and-labels.md) before choosing a paper size, feed direction, or scale.
-- **Other print-to-PDF requests:** use the source application's or format's established exporter. Don't rasterize or route through a physical printer merely to create a PDF.
-- **Reading or extracting document contents:** use a document reader; do not load a printing workflow merely because the source is a PDF. Content editing and OCR are outside this skill.
+- **Envelopes, shipping labels, or odd-size PDFs:** read [envelopes and labels](envelopes-and-labels.md) for the established helpers and calibrated media settings.
+- **TiddlyWiki/TW tiddler or wiki note to PDF or paper:** read [TiddlyWiki PDF export](references/tiddlywiki-pdf.md) and use `tid2pdf`. Stop at the saved PDF for export/print-to-PDF requests; submit it to a printer only when physical printing is requested.
+- **Other print-to-PDF requests:** use the source application's or format's established exporter (for example, Briefkit's PDF export for a Briefkit report). Don't rasterize or route through a physical printer merely to create a PDF.
+- **Reading or extracting document contents:** use `parse`; do not load a printing workflow merely because the source is a PDF. Content editing and OCR are outside this skill.
 
 ## Inspect the actual destination
 
-For a physical print request on a system with CUPS, use existing preferences when applicable; don't silently send private documents to an unexpected or ambiguous printer. These CUPS queries inspect configuration without submitting a job:
+Use existing preferences when applicable; don't silently send private documents to an unexpected or ambiguous printer. These CUPS queries inspect configuration without submitting a job:
 
 ```bash
 lpstat -p -d
@@ -26,7 +27,7 @@ lpstat -o "PRINTER"
 
 Use the actual printer name from discovery/configuration, not the placeholder. Query the chosen printer's supported options before assuming it accepts a tray, media, duplex, or page-size setting. Don't change persistent printer defaults for a one-off job; pass job-specific options to `lp`.
 
-Ask only for material missing choices: which destination, unusual stock, required actual-size output, or copies when ambiguous. If CUPS is unavailable, use the system print dialog or an established print tool with equivalent checks.
+Ask only for material missing choices: which destination, unusual stock, required actual-size output, or copies when ambiguous. Don't interrogate Taylor about routine settings already determined by the file and request.
 
 ## Prepare without destroying the source
 
@@ -42,7 +43,7 @@ For an ordinary job whose defaults match the request:
 lp -d "PRINTER" "/absolute/path/to/document.pdf"
 ```
 
-For nonstandard media, specify verified job options instead of trusting defaults. Retain the returned request ID. Submission is not proof that a sheet physically emerged.
+Use the envelope helper for its calibrated options; don't replace it with generic scaling. Retain the returned request ID. Submission is not proof that a sheet physically emerged.
 
 When status is needed, inspect the relevant queue/job:
 

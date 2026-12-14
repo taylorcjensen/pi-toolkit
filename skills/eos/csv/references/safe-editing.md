@@ -5,10 +5,12 @@ Use these recipes on an Eos-exported CSV, never the only copy of a show. Prefer 
 ## Inspect without changing the source
 
 ```bash
-python3 "$skill/csv/scripts/inspect_eos_csv.py" "/path/to/export.csv"
+skill="$HOME/.pi/agent/skills/eos/csv"
+python3 "$skill/scripts/inspect_eos_csv.py" "/path/to/export.csv" > /tmp/eos-inventory.json
+python3 -m json.tool /tmp/eos-inventory.json | less
 ```
 
-Use `skill` from the main workflow. The inspector reports encoding, before/after SHA-256, block order, exact headers, record counts, row-width distributions, and up to ten width mismatches per block. It preserves unfamiliar blocks as evidence but parses quoting strictly, so malformed unknown rows stop inspection. Supply `--encoding latin-1`, `--encoding utf-16`, or another known codec only when target-version export evidence justifies it.
+The inspector reports encoding, before/after SHA-256, block order, exact headers, record counts, row-width distributions, and up to ten width mismatches per block. It preserves unfamiliar blocks as evidence but parses quoting strictly, so malformed unknown rows stop inspection. Supply `--encoding latin-1`, `--encoding utf-16`, or another known codec only when target-version export evidence justifies it.
 
 ## Query records by section
 
@@ -43,7 +45,7 @@ with path.open(encoding=encoding, newline="") as stream:
             record.get("TARGET_ID"),
             record.get("PART_NUMBER"),
         )
-        if key == ("Cue", "1", "7.25", ""):
+        if key == ("Cue", "1", "88", ""):
             print(record_number, key, record.get("LABEL"), record.get("TARGET_DCID"))
 PY
 ```
@@ -61,7 +63,7 @@ Do not use `float()` for cue IDs, channel IDs, target IDs, list IDs, parts, addr
 
 ## One-cell edit to a disposable output
 
-Use only after inspection confirms balanced blocks, unique headers, rectangular rows and a stable source. Use a private working directory. This example changes one cue label. It is deliberately limited to BOM-less UTF-8 or Latin-1 with uniform LF or CRLF record endings. It refuses unsupported/BOM-bearing encodings and mixed/bare-CR newlines before creating output. For UTF-16 or mixed-newline input, make a new narrow Eos export in a supported form rather than converting the only source; a different workflow needs explicit endian/BOM/newline preservation and separate review.
+This example changes one cue label. It is deliberately limited to BOM-less UTF-8 or Latin-1 with uniform LF or CRLF record endings. It refuses unsupported/BOM-bearing encodings and mixed/bare-CR newlines before creating output. For UTF-16 or mixed-newline input, make a new narrow Eos export in a supported form rather than converting the only source; a different workflow needs explicit endian/BOM/newline preservation and separate review.
 
 The recipe strictly parses and verifies exactly one match before writing, refuses to overwrite a file, re-hashes the source, removes any output created if a later parse/encode/validation step fails, and proves that every non-selected CSV cell is unchanged. Edit the constants, not the control flow.
 
@@ -80,7 +82,7 @@ encoding = os.environ["EOS_ENCODING"]
 new_value = os.environ["EOS_NEW_LABEL"]
 section_wanted = "TARGETS"
 key_columns = ("TARGET_TYPE_AS_TEXT", "TARGET_LIST_NUMBER", "TARGET_ID", "PART_NUMBER")
-key_wanted = ("Cue", "1", "7.25", "")
+key_wanted = ("Cue", "1", "88", "")
 column_wanted = "LABEL"
 if output.exists():
     raise SystemExit(f"refusing to overwrite {output}")
@@ -208,7 +210,7 @@ PY
 
 For its supported inputs, the recipe retains the declared encoding and the uniform LF or CRLF record separator. The output is still **cell-equivalent**, not byte-identical: `csv.writer` may change legal quoting choices. The checks establish parsed-cell equality outside the selected cell. They do not establish Eos import behavior.
 
-For a patch-text edit, use `section_wanted = "CHANNELS"`, `key_columns = ("PATCH_DCID",)`, a one-item tuple `(known_dcid,)` as `key_wanted`, and `column_wanted = "LABEL"`, `NOTES`, or one exact `TEXTn` header. Never match patch rows by `CHANNEL` alone because channels can repeat.
+For a patch-text edit, use `section_wanted = "CHANNELS"`, `key_columns = ("PATCH_DCID",)`, a known DCID as `key_wanted`, and `column_wanted = "LABEL"`, `NOTES`, or one exact `TEXTn` header. Never match patch rows by `CHANNEL` alone because channels can repeat.
 
 For a level edit, key on:
 

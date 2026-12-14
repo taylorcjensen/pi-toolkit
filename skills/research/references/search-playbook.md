@@ -2,25 +2,39 @@
 
 Use this reference for Exa options, query examples, source-specific tactics, and archive limitations. Pick the section that answers the current question; this is not a sequence of required searches.
 
-## Contents
+## Hidden and Community Knowledge
 
-- [Community knowledge](#community-knowledge)
-- [Exa options](#exa-backed-web_search)
-- [Worked queries](#recommended-exa-patterns)
-- [Code research](#code-research)
+Some critical knowledge is not on the open web. It may live in Discord support channels, modding servers, small project communities, issue comments, forum threads, or chat archives.
 
-## Community knowledge
+Use this path when the user asks about esoteric troubleshooting, niche game modding, Wabbajack/modlist support, Discord-first projects, vanished docs, small OSS/dev communities, or anything where official docs and web search are likely incomplete.
 
-Small projects may rely on issue comments, forums, or Discord support channels. Search public docs and source first. If they leave a specific gap:
+Recommended order:
 
-1. Use an authorized archive search tool or the `discord-search` skill if available. Keep the search within the permitted scope.
-2. Resolve server and channel IDs before applying filters. Search for the exact error or feature, merge duplicates by message ID, and check surrounding messages for corrections.
-3. A cache miss means “not found here,” not “not in Discord.” If coverage is incomplete, ask the user to check the relevant channel or provide an excerpt. Obtain explicit authorization before using UI automation.
-4. Treat excerpts as informal community evidence. Prefer primary documentation or maintainer statements. Keep private messages out of public searches.
+1. Search public web/docs first with `web_search`, `parse`, `code_search`, GitHub/GitLab search, and project sites.
+2. Use the [Discord search skill](../../discord-search/SKILL.md) when Discord/community knowledge is likely relevant.
+3. Resolve server and channel IDs before searching when server or channel scoping would improve results.
+4. If Discord cache misses or looks incomplete, say that explicitly and ask Taylor to poke around likely helpful servers or allow UI automation for targeted Discord search.
+
+Important limits:
+
+- Discrawl only sees the local discrawl archive: Discord Desktop cache fragments, DMs cached locally, and any bot-authorized archives. It is not a complete search of every server Taylor has joined.
+- Wiretap/cache results are opportunistic. A miss means “not in the local cache,” not “not in Discord.”
+- Prefer server/channel filters when known: `server`, `servers`, `channel`, `channels`.
+- If likely servers are known but not cached, ask Taylor to open/search those servers or channels in Discord, then rerun cache search if useful.
+- Treat Discord excerpts as informal community evidence. Prefer official docs, maintained guides, source code, or maintainer statements when they exist.
+
+Example workflow for Skyrim/Wabbajack/modlist issues:
+
+```text
+web_search official docs/guides/GitHub/Nexus first
+→ Find archived channels matching “skyrim”
+→ Search each channel for “dyndolod grass cache” and merge by message ID
+→ if weak: ask Taylor to check/open Lost Outpost, Modding Guild, Wabbajack, or the relevant modlist server
+```
 
 ## Exa-backed `web_search`
 
-These examples use the Exa-backed `web_search` tool. Check the available tool schema before using them. If using another search provider, adapt the query and filters rather than passing these options unchanged.
+`web_search` is now Exa-backed and should be the default for source discovery.
 
 Exa is strongest when the task benefits from semantic search, official-source discovery, technical documentation, research papers, current events with filters, or compact inline context for an agent.
 
@@ -60,7 +74,7 @@ For a quick grounded answer, use `deep-lite` with a small schema:
 
 `highlights` uses Dynamic Highlights by default: Exa allocates excerpt lengths across results, so `context` does not constrain them. Set `dynamicHighlights: false` for regular highlights with a fixed per-result `context` budget. Use `content: "text"` with `context` for bounded full text, or `parse` for a complete source. Dynamic Highlights requires Exa's beta header, which the adapter sends only when dynamic highlights are requested.
 
-Why: `auto` + `highlights` is the default source-discovery path; `deep-lite` is the quick synthesized-answer path because it is Exa-native, grounded and controllable.
+Why: `auto` + `highlights` is the default source-discovery path; `deep-lite` is the quick synthesized-answer path because it is Exa-native, grounded, controllable, and cheap in local comparisons.
 
 ### Broad-first source strategy
 
@@ -129,7 +143,7 @@ Add domain filters only after the broad pass is weak/noisy, or when the task is 
 | `deep` | Multi-step research, structured extraction, higher-confidence synthesis | Slower and costlier; use for substantive research answers |
 | `deep-reasoning` | Hard research requiring maximum reasoning or complex tradeoff analysis | Highest latency/cost; avoid for normal lookup |
 
-Use `deep`/`deep-reasoning` only when the task itself requires deeper planning/synthesis or ordinary search fails.
+Local tests showed normal searches around `$0.007`; deep modes cost more, but `deep-lite` is now the default quick-answer path because it is cheap, controllable, and grounded. Use `deep`/`deep-reasoning` only when the task itself requires deeper planning/synthesis or ordinary search fails.
 
 ### Quick answers with `deep-lite`
 
@@ -216,7 +230,7 @@ Schema caveat: Exa may omit fields even when marked `required`. Treat `outputSch
 
 Category is a focus, not a quality guarantee. For high-stakes work, combine category with domain filters.
 
-Restrictions: `category: "company"` and `category: "people"` do not support `excludeDomains` or date filters. The Exa adapter validates this before calling Exa.
+Restrictions: `category: "company"` and `category: "people"` do not support `excludeDomains` or date filters. The local client validates this before calling Exa.
 
 ### Domain filters
 
@@ -384,7 +398,7 @@ Use Exa for articles, filings, and source discovery, not prices or precise marke
 }
 ```
 
-Use `finance_quote` if available or an authoritative market data provider for quotes.
+Use `finance_quote` for quotes and finance APIs for market data.
 
 ## Code Research
 

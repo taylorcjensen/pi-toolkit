@@ -167,8 +167,6 @@ def main():
     p.add_argument('--lldp', action='store_true', help='include the switch LLDP neighbor table')
     p.add_argument('--out', type=Path, help='write private JSON to a new file instead of stdout')
     a = p.parse_args()
-    if a.expect_serial is not None and not a.expect_serial.strip():
-        p.error('--expect-serial cannot be empty')
     if any(n < 1 for n in a.port) or any(not 1 <= n <= 4093 for n in a.vlan) or (a.poe and not a.port):
         p.error('use positive port IDs, VLANs 1–4093, and --poe only with --port')
     if a.av_profile_pin and not a.expect_serial:

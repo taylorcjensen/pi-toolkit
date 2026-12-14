@@ -1,0 +1,5 @@
+id,src_x,src_y,dst_x,dst_y,role
+apron-left,0,0,100,400,fit
+apron-right,300,0,700,400,fit
+upstage-right,300,160,700,80,fit
+door-sill,60,80,220,240,check

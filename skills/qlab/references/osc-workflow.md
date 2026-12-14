@@ -1,21 +1,27 @@
-# QLab OSC: documented operations and client requirements
+# QLab OSC: documented operations and local CLI
 
 Sources: [QLab 5 OSC dictionary](https://qlab.app/docs/v5/scripting/osc-dictionary-v5/) ([replies](https://qlab.app/docs/v5/scripting/osc-dictionary-v5/#replies-from-qlab), [workspace messages](https://qlab.app/docs/v5/scripting/osc-dictionary-v5/#workspace-messages), [cue messages](https://qlab.app/docs/v5/scripting/osc-dictionary-v5/#cue-messages)); [QLab 4 OSC dictionary](https://qlab.app/docs/v4/scripting/osc-dictionary-v4/); [QLab 5 OSC Access settings](https://qlab.app/docs/v5/fundamentals/workspace-settings/#the-osc-access-tab). These are method references, **not** evidence that writing was tested. Select the running major version first. In QLab 4, unprefixed workspace methods target the frontmost workspace; in QLab 5, they reach every workspace on the port. Use an explicit UUID prefix in either version.
 
-## Read-only discovery
+## Read-only example (only after coordinating use of the shared daemon)
 
-On the confirmed QLab endpoint, use an authorized TCP double-END SLIP connection. If using the optional shared daemon described in the osc skill, check status and coordinate ownership first. Only on an available, owned daemon, use `osc connect tcp-slip "${QLAB_HOST:?}" 53000` with the confirmed host and default port if applicable. Otherwise use the operator's existing client. Keep the same connection.
+The daemon is already managed by the primary operator; do not start, stop, connect, or disconnect it while another session owns the connection. If a connection is available and its owner authorizes you to establish it, `node /Users/tcj/Code/osc-mcp/dist/cli.js connect tcp-slip QLAB_HOST 53000` selects the documented QLab TCP transport. Otherwise use the established connection. The following commands are reads; replace placeholders with IDs from the replies, never with stale IDs:
 
-Send each address with no arguments. Wait for and validate each reply before proceeding. Substitute IDs only from this session.
+```sh
+node /Users/tcj/Code/osc-mcp/dist/cli.js send /version
+sleep 0.3
+node /Users/tcj/Code/osc-mcp/dist/cli.js recv
+node /Users/tcj/Code/osc-mcp/dist/cli.js send /workspaces
+sleep 0.3
+node /Users/tcj/Code/osc-mcp/dist/cli.js recv
+node /Users/tcj/Code/osc-mcp/dist/cli.js send /workspace/WORKSPACE_UUID/cueLists
+sleep 0.3
+node /Users/tcj/Code/osc-mcp/dist/cli.js recv
+node /Users/tcj/Code/osc-mcp/dist/cli.js send /workspace/WORKSPACE_UUID/cue_id/CUE_UUID/name
+sleep 0.3
+node /Users/tcj/Code/osc-mcp/dist/cli.js recv
+```
 
-1. `/version` — select the matching dictionary.
-2. `/workspaces` — match the intended workspace and retrieve its UUID.
-3. `/workspace/WORKSPACE_UUID/cueLists` — locate the cue UUID in the intended list.
-4. `/workspace/WORKSPACE_UUID/cue_id/CUE_UUID/name` — verify the cue name.
-
-With the shared daemon, use `osc send /version` then `osc recv --no-clear` to inspect replies. Coordinate consumption: `osc recv` clears the shared buffer, which holds at most 100 messages. Distinguish old messages from fresh replies.
-
-A QLab response is `/reply/{original/address} ["{JSON string}"]`; parse that argument as JSON and require the original `address`, matching workspace ID where present, `status: "ok"`, and expected `data`. `error`, `denied`, no matching reply, ambiguous duplicates, or an unexpected data shape mean stop and investigate. An OSC send succeeding only means it reached the daemon. The v5 status vocabulary includes `ok`, `error`, `denied`. `/workspace/{uuid}/connect` is available if the workspace's permission policy requires it; never guess a passcode.
+`recv` clears the daemon's shared buffer unless `--no-clear` is used; coordinate consumption, issue one request at a time, and correlate each response. It buffers at most 100 messages. A QLab response is `/reply/{original/address} ["{JSON string}"]`; parse that argument as JSON and require the original `address`, matching workspace ID where present, `status: "ok"`, and expected `data`. `error`, `denied`, no matching reply, ambiguous duplicates, or an unexpected data shape mean stop and investigate. An OSC send succeeding only means it reached the daemon. The v5 status vocabulary includes `ok`, `error`, `denied`. `/workspace/{uuid}/connect` is available if the workspace's permission policy requires it; never guess a passcode.
 
 ## Replies for approved mutations
 
@@ -39,8 +45,6 @@ Every cue property below uses `/workspace/{workspace_uuid}/cue_id/{cue_uuid}/PRO
 | Delete | `/workspace/{uuid}/delete_id/{cue_uuid}` | Destructive, explicitly approved only. Preserve full target and relevant parent state; verify disappearance from inventory. Never use `/delete/selected`, `/delete/active`, or cue numbers. |
 | Save | `/workspace/{uuid}/save` | Persists all pending changes in that workspace, including others' changes. Explicit authorization and final readback first. No automatic save. |
 
-## Argument types and recovery
+The CLI `send` converts every argument with `Number()` when possible, even a quoted numeric-looking string (`"001"` → number `1`) or empty string (`""` → number `0`). OSC quoting in the shell does **not** force a string type. Do not use this CLI's `send` argument parser for edits that require preserving such strings or sending an empty string. The existing daemon's documented newline-delimited JSON Unix-socket interface preserves JSON string arguments: a `send` request with `params.args: ["102"]` was verified to renumber a cue using the same OSC connection, without a replacement transport. Inspect `~/Code/osc-mcp/src/daemon.ts` before using that interface; log requests and correlate replies. Do not silently alter argument types. UUIDs and ordinary nonnumeric names stay strings. Confirm the value and type in the returned QLab data.
 
-Verify how the client encodes arguments before writing. Some CLI clients convert arguments with `Number()`, even quoted numeric-looking strings or empty strings. Shell quoting alone does **not** force an OSC string type. If the approved client cannot preserve the required type, stop. Use a documented typed interface on the same connection if available. Confirm the value and type in the returned QLab data.
-
-Do not treat `/workspace/{uuid}/undo` as targeted rollback: it undoes the latest action in a shared workspace, possibly someone else's.
+Do not treat `/workspace/{uuid}/undo` as targeted rollback: it undoes the latest action in a shared workspace, possibly someone else's. Creation of this skill was read-only. Subsequently, an explicitly authorized cue-number edit from `101` to `102` succeeded in Lapland USA on QLab 5.6.3 using the existing daemon JSON interface, with UUID-targeted readback. Name and parent remained unchanged; no playback or explicit save was sent. Evidence: `~/chatting/artifacts/qlab-renumber-101-to-102/`. Other write operations remain untested.

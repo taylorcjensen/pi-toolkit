@@ -1,0 +1,7 @@
+{
+  "roles": {"moving": [101, 102], "practical": [211, 212, 901, 902]},
+  "unplotted": {"901": [435, 863], "902": null},
+  "canvas": {"center": [0, 0], "size": [9600, 5400]},
+  "sizes": {"moving": 100, "practical": 50},
+  "gap": 5
+}

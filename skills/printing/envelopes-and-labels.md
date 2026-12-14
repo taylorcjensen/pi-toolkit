@@ -1,36 +1,54 @@
 # Envelopes, labels, and paper sizing
 
-## Check the page before the queue
+## Envelopes
 
-Use the source application's page inspector or Poppler. For example, to check the first page of a local file in a fresh work folder:
+Use the established `print-envelope` CLI. Its implementation is [print-envelope.py](print-envelope.py), and configuration lives at `~/.pi/agent/envelope-config.json`. It requires `weasyprint`, `fc-match` (fontconfig), and macOS CUPS for physical printing.
 
-```bash
-pdfinfo -box input.pdf
-pdftoppm -f 1 -l 1 -singlefile -r 150 -png input.pdf proof
-```
-
-Check the page count, media box, crop box and rotation. For mixed sizes, inspect each page (`pdfinfo -f 1 -l N -box input.pdf`, with the actual last page number). Check the proof for clipping and orientation. A screen preview does not establish physical size or the printer's printable area.
-
-## Envelopes and label stock
-
-1. Match the page size to the actual stock. Use the exact address text provided. Don't infer a return address, copy an address from an unrelated job, or include it in a command line or filename. Use a private working directory for sensitive documents and proofs.
-2. Use the source application's envelope or label layout, or a local PDF exporter with a custom physical page size. For envelopes, place the delivery block within the verified printable region and follow the applicable postal placement rules. For sheet labels, verify the template, margins, pitch and first unused position.
-3. For an authorized physical job, check the selected printer's supported page size, media type, feed slot and simplex options. Check the exact model's loading instructions for face, flap and leading edge. Don't assume the long edge feeds first or rotate twice. If the printer cannot handle the stock or the loading direction is unknown, stop before submission.
-4. Use job-specific settings. With CUPS, supply each verified option as `-o "key=value"` to `lp`; use the actual option names and choices for this queue. Use actual size for pre-cut stock and barcodes. Check that neither the application nor the driver adds a second scale. A test sheet is a physical print job too.
-
-## Place an odd-size PDF on Letter
-
-Use [pdf-to-letter.py](pdf-to-letter.py) only when the requested result is placement on Letter paper, not when printing on correctly sized label stock. Use a Python 3 environment with `pypdfium2` and set `PRINTING_DIR` to the absolute directory containing this skill's `SKILL.md`.
+Render without printing:
 
 ```bash
-python3 "$PRINTING_DIR/pdf-to-letter.py" input.pdf placed.pdf
+print-envelope --to $'Recipient Name\nStreet Address\nCity, ST ZIP' --no-print --output "/path/to/envelope.pdf"
 ```
 
-Supply a distinct, unused output path. If omitted, the helper writes beside the source as `<input>_letter.pdf`. It does not open a viewer or submit a job.
+For an authorized print request, omit `--no-print`. Options include:
 
-- Already-Letter pages are copied without adding margins.
-- Other pages are placed at the upper left with a `0.25in` inset. This is a layout choice, not a guarantee of printer clearance.
-- Oversized pages automatically shrink to fit inside the inset. If actual size is essential, check dimensions first and choose suitable stock instead. The printed scale percentage in the log is rounded.
-- Use static pages. Don't rely on a transformed copy to preserve form values, annotations, signatures or interactive features. Check rotated and offset pages carefully.
+| Option | Effect |
+|---|---|
+| `--from` | Override the configured return-address block. |
+| `--font`, `--font-size` | Choose an installed font and point size. |
+| `--printer` | Override the configured destination for this job. |
+| `--output` | Retain the generated PDF at the specified path. |
+| `--no-print` | Save the PDF without submitting a job; defaults to Downloads if no output path is supplied. |
 
-If the helper is unavailable, place the source page at actual size on a Letter canvas in a local page layout application, set the same inset and export a new PDF. Check the output dimensions, placement and all required marks before printing. Avoid a second fit-to-page transformation.
+The helper checks font resolution rather than accepting a silent substitution. Reuse the configured address, font, and printer unless the request or actual destination requires otherwise.
+
+### Calibrated Brother HL-L2350DW behavior
+
+The existing layout was calibrated for `Taylor_s_Apartment_Printer` with:
+
+- `PageSize=Env10`
+- `InputSlot=manual`
+- `MediaType=envelope`
+
+The helper renders a rotated true-size #10 envelope page (`4.125in × 9.5in`) for that AirPrint behavior. Do not convert it to Letter. These settings are not a universal printer profile: verify compatibility before directing the helper to another printer. Don't send test envelopes solely to validate this skill.
+
+## Shipping labels and odd-size PDFs
+
+Use [pdf-to-letter.py](pdf-to-letter.py) only when the requested result is placement on Letter paper, not when printing on correctly sized label stock.
+
+The helper requires `pypdfium2`. Use a Python environment where it is installed, or the existing `uv` runner to resolve the dependency without changing system Python:
+
+```bash
+uv run --with pypdfium2 python "$HOME/.pi/agent/skills/printing/pdf-to-letter.py" "/path/to/source.pdf" "/path/to/source-letter.pdf"
+```
+
+Supply a distinct output path. If omitted, it writes beside the source as `<input>_letter.pdf`; avoid overwriting an existing output unintentionally.
+
+Behavior:
+
+- Handles multipage PDFs and keeps already-Letter pages unchanged.
+- Places other pages at the upper-left with a `0.25in` margin, preserving original size when it fits.
+- Scales down only when the page exceeds the available area. If actual size is essential, choose suitable stock instead of accepting shrinkage.
+- Saves the PDF only; does not open a viewer or submit a print job.
+
+Before printing a transformed barcode or label, check the reported scale and output dimensions/layout. Use the selected printer's supported settings, and avoid applying a second unintended fit-to-page transformation.

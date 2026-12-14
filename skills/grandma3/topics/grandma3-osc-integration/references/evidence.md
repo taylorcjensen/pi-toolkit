@@ -1,0 +1,29 @@
+# OSC evidence map
+
+Case references are anonymized; the original session logs are private.
+
+| Skill section | Decisive sources and limits |
+|---|---|
+| [Read the route](../SKILL.md#read-the-route-in-the-direction-of-travel) | [OSC](https://help.malighting.com/grandMA3/2.5/HTML/remote_inputs_osc.html), [OSC keyword](https://help.malighting.com/grandMA3/2.5/HTML/keyword_osc.html), [List](https://help.malighting.com/grandMA3/2.5/HTML/keyword_list.html), [SendOSC](https://help.malighting.com/grandMA3/2.5/HTML/keyword_sendosc.html), [Station Control](https://help.malighting.com/grandMA3/2.5/HTML/network_station_control.html). `case-94` L482, 492, 498–506: actual 2.5.1.1 master; outbound Send No / Send Command Yes. `case-133` L28: mirrored enable; not a per-station listener-binding test. `case-134` L68, 73, 143–148, 155–158: input only; actual-state design, stored/compiled but never actuated. |
+| [Control OSC In & Out by row](../SKILL.md#control-osc-in--out-by-row) | [OSC menu](https://help.malighting.com/grandMA3/2.5/HTML/remote_inputs_osc.html) documents independent data and command permissions. [Two-station readback](#two-station-osc-row-handle-reproduction) shows different row handles; verified lookups and stored edits, not actuation. |
+| [Choose the cue action](../SKILL.md#choose-the-cue-action-not-just-its-address) | [Goto](https://help.malighting.com/grandMA3/2.5/HTML/keyword_goto.html), [Cue](https://help.malighting.com/grandMA3/2.5/HTML/keyword_cue.html), [Play Back Cues](https://help.malighting.com/grandMA3/2.5/HTML/cue_playback.html), [Sequence Sheet](https://help.malighting.com/grandMA3/2.5/HTML/cue_sequence_sheet.html), [Sequence Settings](https://help.malighting.com/grandMA3/2.5/HTML/cue_sequence_settings.html). `case-133` L86, 94–102, 109: requested explicit target, later assertion question; docs, not a playback observation. `case-135` L5, 27–28: actual OscControl device/argument, proposed cue not fired. `case-136` L21, 23: cue command enable/sequence override. |
+| [Joined main and backup](../SKILL.md#send-to-a-joined-main-and-backup) | `case-133` L20, 48, 65–70, 79–84, 94: corrected goal was both destinations, one action. [Local network roles](https://help.malighting.com/grandMA3/2.5/HTML/system_local.html), [Master selection](https://help.malighting.com/grandMA3/2.5/HTML/network_session_master.html); Designer [r33.2 release note DSOF-32764](https://help.disguise.one/designer/release-notes/r33), [OSC Device](https://help.disguise.one/designer/devices/osc-device), [OscControl](https://help.disguise.one/designer/layers/layer-types/control/osccontrol). No duplicate-trigger or takeover test. |
+| [Locate the first missing observation](../SKILL.md#locate-the-first-missing-observation) | `case-94` L131–141, 155, 280–288, 368–374, 386, 418–432, 449–457, 482, 490–506: ordinary Play leaked early; revised test captured no probe from standby and one per dedicated trigger; actual MA master before/after direct send. Final command packet was not itself captured. Renamed track readback L521–525 is not a rerun. `case-137` L12, 17, 23: later skill authoring cites the **same** incident. `case-135` L31, 35, 41–45: remote binding disengaged; separate always-armed diagnostic only proposed. `case-138` L151, 214, 222/226, 270, 308, 318, 332–336: older socket sender failed before send; integer-OSC replacement staged/mock-tested only; wrong-chat fixture success retracted. |
+| Camera example | `case-136` L5, 16, 19, 21, 23–24: [Companion 5.1 OSC guide](https://companion.free/user-guide/v5.1/remote-control/osc-control/), [locationPress handler at adf71c2f](https://github.com/bitfocus/companion/blob/adf71c2f/companion/lib/Service/OscApi.ts), [BirdDog module](https://github.com/bitfocus/companion-module-birddog-ptz). Handler evidence is pinned source, not the installed version. No cue run, device/firmware identification or camera result. |
+
+CueServer pixel-loop planning, an unverified HTTP plugin proposal, an MA2 sACN question and analog BPM input do not establish MA3 OSC procedures. No assigned case exercises QLab or end-to-end MIDI/DMX remote control. The device links are routing, not certification.
+
+## Two-station OSC row handle reproduction
+
+On 2026-12-08, the PAA Full and Light both ran 2.5.1.1 and reported the same PAA session and show, `PAA BEE Dress`. The Light's station list showed it as GlobalMaster and the Full as Connected at inspection. Read-only `ObjectList` and `HandleToStr` returned:
+
+| Selector | Full | Light |
+|---|---|---|
+| `OSC 1` | `#33300008C` | `#13300008C` |
+| `OSC 4` | `#233003D34` | `#4330039E3` |
+| Macro 17 | `#40000C8C` | `#40000C8C` |
+| Macro 21 | `#C44000A0D` | `#C44000A0D` |
+
+On the Light, `ObjectList` found no matches for the Full's two OSC row handles. Both desks also resolved the same Enabled and Disabled appearance handles. The six revised macros resolve the OSC row at invocation; all updated macro rows were compiled and read back on the Light, and one updated row per OSC line and the lookup targets were checked on the Full. No live macro was fired after the edit. This does not establish that handles change on failover or that OSC input is station-local.
+
+MA's [OSC keyword](https://help.malighting.com/grandMA3/2.5/HTML/keyword_osc.html) shows `ShowData/OSCBase`. Its [handle documentation](https://help.malighting.com/grandMA3/2.5/HTML/lua_handle.html) distinguishes the handle from the address. The [handle-persistence forum thread](https://forum.malighting.com/forum/thread/67962-are-object-handles-persistent/) does not cover OSC row handles in a session. Neither the [2.5 bug fixes](https://help.malighting.com/grandMA3/2.5/HTML/rn_bugfixes-2-5.html) nor the [2.5.1.1 fixes](https://help.malighting.com/grandMA3/2.5/HTML/rn_bug_fix_version-2-5-1-1.html) explain this discrepancy. Treat it as observed behavior, not a confirmed bug or a rule for all show objects.

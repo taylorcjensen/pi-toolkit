@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="80 40 1440 900">
+  <title>Rehearsal</title><desc>Synthetic drafting example. Coordinates and FIDs do not describe a real show.</desc>
+  <defs><style>
+    .wall {fill:none;stroke:#85969b;stroke-opacity:.69;stroke-width:1.15}
+    .deck {fill:#bd865f;fill-opacity:.10;stroke:#c99570;stroke-opacity:.85;stroke-width:1.55;stroke-linejoin:round}
+    .etch {fill:none;stroke:#bd9476;stroke-opacity:.57;stroke-width:.9}
+    .rail {fill:#5b8594;fill-opacity:.23;stroke:#a2c5ce;stroke-opacity:.97;stroke-width:1.22}
+    .cap {fill:none;stroke:#c1dce0;stroke-width:1.4}
+    .leader {fill:none;stroke:#b8c6c5;stroke-opacity:.82;stroke-width:1;stroke-linecap:round}
+    .housing {fill:#293941;stroke:#e5eae0;stroke-width:1.55;stroke-linejoin:round}
+  </style></defs>
+  <g id="ground">
+    <path class="wall" d="M141 462 V105 H1451 V819 H141 V530 M147 455 V111 H1445"/>
+    <path class="deck" d="M235 230 H882 V450 H826 V530 H235 Z"/>
+    <path class="etch" d="M244 520 V511 H810 V448 M244 508 H805 M252 501 H799"/>
+    <path class="deck" d="M945 539 H1328 V694 Q1328 741 1279 741 H945 Z"/>
+    <path class="etch" d="M951 548 H1318 V689 Q1318 732 1275 732"/>
+  </g>
+  <g id="rig">
+    <path class="rail" d="M202 295.05 H968 V300.95 H202 Z"/>
+    <path class="cap" d="M202 295.05 V300.95 M968 295.05 V300.95"/>
+    <path class="rail" d="M888 643.05 H1388 V648.95 H888 Z"/>
+    <path class="cap" d="M888 643.05 V648.95 M1388 643.05 V648.95"/>
+  </g>
+  <g id="leaders">
+    <path class="leader" d="M1090 646 L1057 610 V605 M1103 646 L1140 610 V605"/>
+  </g>
+  <g id="symbols">
+    <g id="unit-101" data-registered-xy="340 298" transform="translate(340 298)"><path class="housing" d="M-8 -5 L-5 -8 H5 L8 -5 V5 L5 8 H-5 L-8 5 Z"/></g>
+    <g id="unit-102" data-registered-xy="620 298" transform="translate(620 298)"><path class="housing" d="M-8 -5 L-5 -8 H5 L8 -5 V5 L5 8 H-5 L-8 5 Z"/></g>
+    <g id="unit-211" data-registered-xy="1090 646" transform="translate(1090 646)"><path class="housing" d="M-3 -6 H3 V6 H-3 Z"/></g>
+    <g id="unit-212" data-registered-xy="1103 646" transform="translate(1103 646)"><path class="housing" d="M-3 -6 H3 V6 H-3 Z"/></g>
+  </g>
+  <g id="ink">
+    <text data-face="scene" x="552" y="407" font-size="19">01 / PLATFORM</text>
+    <text data-face="scene" x="1182" y="701" font-size="19">02 / APRON</text>
+    <text data-face="position" x="457" y="315" font-size="15.1">LX 1</text>
+    <text data-face="position" x="989" y="661" font-size="15.1">Apron pipe</text>
+    <text data-face="id" x="340" y="274" font-size="16.4">101</text>
+    <text data-face="id" x="620" y="274" font-size="16.4">102</text>
+    <text data-face="id" x="1057" y="595" font-size="15.2">211</text>
+    <text data-face="id" x="1140" y="595" font-size="15.2">212</text>
+    <text data-face="note" x="208" y="863" text-anchor="start" font-size="12.2">PRACTICAL 901 / NOT PLOTTED</text>
+  </g>
+</svg>

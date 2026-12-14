@@ -89,7 +89,7 @@ def inspect(snapshot, info, requested):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('capture', type=Path, help='switch_read JSON object or an array of device snapshots')
+    p.add_argument('capture', type=Path, help='switch_read JSON object or the historical FOH live-scan.json array')
     p.add_argument('--serial', help='inspect only the named hardware serial in a multi-device capture')
     p.add_argument('--port', action='append', type=int, default=[], help='physical port ID (repeatable); defaults to captured ports')
     p.add_argument('--out', type=Path, help='write JSON to a new, private file')

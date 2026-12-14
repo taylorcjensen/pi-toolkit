@@ -268,7 +268,7 @@
     ]
   },
   "skills": {
-    "version": "1.0.1",
+    "version": "1.0.2",
     "description": "Reusable Pi skills for research, writing, code review, production workflows and creative tools.",
     "docs": "skills",
     "files": [
